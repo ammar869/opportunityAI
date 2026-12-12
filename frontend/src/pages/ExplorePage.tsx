@@ -241,8 +241,9 @@ export default function ExplorePage({
             {items.length >= total ? ' — all matching opportunities are shown' : ''}
           </p>
           <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
-            {items.map((opportunity) => (
+            {items.map((opportunity, index) => (
               <OpportunityCard
+                imageIndex={index}
                 key={opportunity.id}
                 opportunity={opportunity}
                 saved={savedIds.has(opportunity.id)}

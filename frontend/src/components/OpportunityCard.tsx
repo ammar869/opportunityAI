@@ -11,6 +11,7 @@ interface OpportunityCardProps {
   match?: Match | null
   saved?: boolean
   saveBusy?: boolean
+  imageIndex?: number
   onToggleSave?: (opportunity: Opportunity) => void
 }
 
@@ -26,7 +27,14 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
   )
 }
 
-const CARD_IMAGES = ['/assets/bali.jpg', '/assets/bg.jpg', '/assets/sprout.jpg']
+const CARD_IMAGES = [
+  '/assets/pics/images.jpg',
+  '/assets/pics/images (1).jpg',
+  '/assets/pics/images (2).jpg',
+  '/assets/pics/images (3).jpg',
+  '/assets/pics/images (4).jpg',
+  '/assets/pics/images (5).jpg',
+]
 
 function pickCardImage(id: string): string {
   let hash = 0
@@ -41,18 +49,22 @@ export default function OpportunityCard({
   match,
   saved = false,
   saveBusy = false,
+  imageIndex,
   onToggleSave,
 }: OpportunityCardProps) {
   const score = match?.relevance_score
-  const cardImage = pickCardImage(opportunity.id)
+  const cardImage =
+    imageIndex !== undefined
+      ? CARD_IMAGES[imageIndex % CARD_IMAGES.length]
+      : pickCardImage(opportunity.id)
 
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm transition hover:border-[#EAE8E1] hover:shadow-md">
-      <div className="mb-4 overflow-hidden rounded-xl border border-[#EAE8E1]">
+    <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#EAE8E1] bg-white p-6 shadow-sm transition hover:border-[#EAE8E1] hover:shadow-md">
+      <div className="mb-5 overflow-hidden rounded-xl border border-[#EAE8E1]">
         <img
           src={cardImage}
           alt={opportunity.title}
-          className="h-36 w-full object-cover"
+          className="h-48 w-full object-cover"
           loading="lazy"
         />
       </div>

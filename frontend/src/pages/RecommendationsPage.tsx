@@ -306,9 +306,10 @@ export default function RecommendationsPage({
       ) : (
         <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {visible.map(
-            (match) =>
+            (match, index) =>
               match.opportunity && (
                 <OpportunityCard
+                  imageIndex={index}
                   key={match.id}
                   opportunity={match.opportunity}
                   match={match}

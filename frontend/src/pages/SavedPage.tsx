@@ -86,9 +86,10 @@ export default function SavedPage({
       ) : (
         <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {items.map(
-            (item) =>
+            (item, index) =>
               item.opportunity && (
                 <OpportunityCard
+                  imageIndex={index}
                   key={item.id}
                   opportunity={item.opportunity}
                   saved

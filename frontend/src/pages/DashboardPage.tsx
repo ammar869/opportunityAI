@@ -291,7 +291,7 @@ export default function DashboardPage({
           <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-4 overflow-hidden rounded-xl border border-[#EAE8E1]">
               <img
-                src="/assets/bg.jpg"
+                src="/assets/pics/images.jpg"
                 alt="Opportunity discovery"
                 className="h-28 w-full object-cover"
               />
