@@ -1,182 +1,325 @@
 # OpportunityAI
 
-AI-powered opportunity discovery and matching for students. FastAPI backend
-that scrapes URLs through the [Olostep API](https://docs.olostep.com)
-(`POST /v1/scrapes`) and stores students/opportunities/matches/logs in
-Supabase PostgreSQL. See `IMPLEMENTATION_PLAN.md` for the phased roadmap
-(all phases complete; Supabase schema run by the owner and Groq extraction
-configured; Supabase login/signup is deferred, no auth yet).
+**AI-powered opportunity discovery, structured extraction, and deterministic eligibility matching for students.**
 
-## Architecture
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.168%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
 
-```text
-app/
-├── main.py                     FastAPI app: /health, /scrapes, Phase 2 CRUD endpoints, CORS
-├── core/
-│   └── config.py               Settings (env/.env), API-key validation, CORS origins
-├── schemas/
-│   ├── olostep.py              ScrapeRequest / ScrapeResponse (OpenAPI-faithful)
-│   └── opportunity.py          Student / Opportunity / Match / Saved / AgentLog schemas
-└── services/
-    ├── olostep_service.py      OlostepService: scrape + search, timeouts, errors
-    ├── supabase_service.py     SupabaseService: PostgREST via httpx (no retries)
-    ├── extraction_service.py   Groq structured extraction (Phase 3)
-    ├── validation_service.py   Evidence/business validation + URL dedupe (Phase 3)
-    ├── discovery_service.py    Pipeline: search→scrape→extract→validate→save (Phase 3)
-    ├── eligibility_service.py  Deterministic eligibility checks (Phase 4)
-    └── matching_service.py     Relevance scoring 0–100 + match generation (Phase 4)
-frontend/                       React + Vite + Tailwind + TypeScript
-├── src/lib/api.ts              Typed FastAPI client (browser-safe; no secrets)
-├── src/components/             Layout, opportunity cards, badges, page states
-└── src/pages/                  Dashboard, Profile, Explore, Recommendations, Saved, Activity
-supabase/
-└── schema.sql                  Tables for Supabase SQL Editor — run once
-scripts/
-├── verify_scrape.py            CLI: one real scrape with a readable summary
-└── verify_search.py            CLI: one real search with result links
-tests/                          Offline pytest suite (httpx.MockTransport)
-.env.example                    Placeholder config — copy to .env, never commit .env
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Environment Variables](#environment-variables)
+- [How It Works](#how-it-works)
+- [API Documentation](#api-documentation)
+- [Testing & Verification](#testing--verification)
+- [Challenges and Solutions](#challenges-and-solutions)
+- [Future Improvements](#future-improvements)
+- [Contributing](#contributing)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+
+---
+
+## Overview
+
+Finding scholarships, fellowships, grants, and internships is fragmented and time-consuming. Students often wade through outdated blog posts, vague eligibility criteria, and broken links.
+
+**OpportunityAI** automates the entire pipeline:
+1. **Discovers** live opportunities from the web using **Olostep** search and scraping.
+2. **Extracts** structured fields (deadlines, funding type, degree level, nationality/country rules, required skills) using **Groq** (or OpenRouter / OpenAI-compatible LLMs).
+3. **Validates** records and filters out incomplete or low-quality entries.
+4. **Matches** students deterministically in Python (`0–100` relevance score + explicit eligibility status), never leaving eligibility decisions to LLM guesswork.
+
+### Who Can Benefit
+- **Undergraduate, Master's, and PhD students** searching for funded scholarships, fellowships, grants, and internships.
+- **University career & advising teams** looking for evidence-backed, structured opportunity feeds.
+
+---
+
+## Key Features
+
+- **Automated Web Discovery (`POST /discovery/run`)**: Generates targeted search queries from a student's profile, searches via Olostep, scrapes candidate pages, and extracts structured opportunity records.
+- **Deterministic Eligibility Engine**: Pure Python rules evaluate nationality, degree level, field of study, CGPA, and skills to classify opportunities as `eligible`, `partial`, or `ineligible` with transparent reasons.
+- **Personalized Relevance Scoring**: Ranks opportunities on a `0–100` scale based on profile alignment.
+- **Full-Stack Dashboard**:
+  - **Landing Page**: Interactive story deck and opportunity preview.
+  - **Dashboard**: Live counts, quick discovery trigger, top recommendations, upcoming deadlines, and recent agent activity.
+  - **My Profile**: Create, load by email, or update student profiles.
+  - **Explore All**: Filterable catalog of all discovered opportunities.
+  - **AI Recommendations**: Personalized, eligibility-checked matches.
+  - **Saved**: Bookmark and manage opportunities.
+  - **Agent Activity**: Real-time pipeline logs for discovery, extraction, and matching events.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    UI["React + Vite Frontend\n(Landing + 6-Tab Dashboard)"] -->|REST / JSON| API["FastAPI Backend\n(app/main.py)"]
+    API --> DISC["Discovery Service\n(Olostep Search + Scrape)"]
+    DISC --> EXT["Extraction Service\n(Groq / OpenRouter LLM)"]
+    EXT --> VAL["Validation Service\n(Pydantic + Rules)"]
+    VAL --> DB[("Supabase PostgreSQL\n(supabase/schema.sql)")]
+    API --> MATCH["Deterministic Matching\n& Eligibility Engine"]
+    MATCH --> DB
 ```
 
-- `config.py` loads `OLOSTEP_API_KEY` (as a `SecretStr`) from the environment
-  or a local `.env`. A missing/placeholder key raises `ConfigurationError`
-  before any HTTP call; `/health` only reports whether a key is configured.
-- `olostep_service.py` makes exactly **one** request per scrape (**no
-  retries**), with explicit connect/read timeouts (default 10s/90s — the API
-  itself times out slow pages at ~55s with HTTP 504). It maps upstream errors
-  to typed exceptions (`OlostepAuthenticationError` for 401/402,
-  `OlostepBadRequestError` for 400, `OlostepTimeoutError` for 504/client
-  timeouts, `OlostepConnectionError`, `OlostepAPIError`) and never logs the
-  API key, headers, or scraped content.
-- `schemas/olostep.py` validates URLs (http/https only, host required, no
-  embedded credentials) and mirrors the documented request/response fields.
-  Additional upstream options (actions, parsers, `llm_extract`, storage)
-  are deliberately not wired up yet — add them per the official docs when
-  needed.
+---
 
-### Why httpx instead of the official Python SDK?
+## Technology Stack
 
-The task allows either. SDK 1.2.3 (`olostep` on PyPI) requires Python
-`<3.14`, hardcodes a 150s timeout, and retries by default (5 caller-level
-retries + 3 transport retries). That conflicts with this project's
-requirements (explicit timeouts, no unnecessary retries, Python 3.14), so
-the service calls the documented REST API directly with `httpx`. Swapping
-in the SDK later only touches `olostep_service.py`.
+| Layer | Technology | Role |
+| :--- | :--- | :--- |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4 | Landing page and 6-tab interactive dashboard |
+| **Backend** | Python 3.11+, FastAPI, Pydantic v2, Uvicorn | REST API, request validation, CORS, and pipeline orchestration |
+| **Web Discovery** | Olostep API (`/v1/searches`, `/v1/scrapes`) via `httpx` | Live web search and clean Markdown/HTML page scraping |
+| **LLM Extraction** | Groq (`llama-3.3-70b-versatile`) / OpenRouter / OpenAI SDK | Structured JSON extraction from scraped web pages |
+| **Database** | Supabase PostgreSQL (`supabase/schema.sql`) | Persistent storage for students, opportunities, matches, bookmarks, and logs |
+| **Testing & Lint** | `pytest`, `ruff`, `eslint`, `tsc` | Unit/API tests and static type/lint checks |
 
-## Setup
+---
 
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+## Project Structure
+
+```text
+.
+├── app/
+│   ├── core/
+│   │   └── config.py               # Environment settings (Pydantic Settings)
+│   ├── schemas/                    # Pydantic request/response models
+│   ├── services/
+│   │   ├── discovery_service.py    # Query generation + discovery pipeline
+│   │   ├── eligibility_service.py  # Deterministic Python eligibility rules
+│   │   ├── extraction_service.py   # LLM-based structured data extraction
+│   │   ├── matching_service.py     # 0–100 relevance scoring
+│   │   ├── olostep_service.py      # Olostep Search & Scrape API client
+│   │   ├── supabase_service.py     # Supabase REST persistence layer
+│   │   └── validation_service.py   # Opportunity data validation
+│   └── main.py                     # FastAPI application & route definitions
+├── frontend/
+│   ├── public/assets/              # Visual assets (bali.jpg, bg.jpg, sprout.jpg)
+│   ├── src/
+│   │   ├── components/             # Layout, OpportunityCard, StatusBadge, States
+│   │   ├── lib/                    # API client (api.ts) and formatters
+│   │   ├── pages/                  # LandingPage, DashboardPage, ExplorePage, etc.
+│   │   ├── App.tsx                 # Root state & navigation
+│   │   └── types.ts                # Shared TypeScript interfaces
+│   ├── package.json
+│   └── vite.config.ts
+├── scripts/
+│   ├── verify_scrape.py            # Manual Olostep scrape check
+│   └── verify_search.py            # Manual Olostep search check
+├── supabase/
+│   └── schema.sql                  # PostgreSQL schema for Supabase
+├── tests/                          # Pytest suite (API, matching, discovery, services)
+├── .env.example                    # Backend environment template
+├── pyproject.toml                  # Python dependencies & tool config
+└── README.md
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **Python 3.11+** (recommended: [`uv`](https://docs.astral.sh/uv/) or `pip`)
+- **Node.js 18+** and **npm**
+- Accounts / API keys for:
+  - [Olostep](https://www.olostep.com/)
+  - [Supabase](https://supabase.com/)
+  - [Groq](https://console.groq.com/) (or OpenRouter / OpenAI)
+
+### 1. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd Olostep
+```
+
+### 2. Configure Environment Variables
+
+Copy the example environment file and fill in your credentials:
+
+```bash
+# Windows (PowerShell)
+Copy-Item .env.example .env
+
+# macOS / Linux
+cp .env.example .env
+```
+
+Optionally configure `frontend/.env` if your backend runs on a non-default URL (defaults to `http://127.0.0.1:8000`).
+
+### 3. Set Up the Database
+
+Run the SQL in [`supabase/schema.sql`](supabase/schema.sql) inside your Supabase project's **SQL Editor** to create the required tables (`students`, `opportunities`, `matches`, `saved_opportunities`, `agent_logs`).
+
+### 4. Install & Run the Backend
+
+Using `uv` (recommended):
 
 ```bash
 uv sync
-# Windows (PowerShell):  Copy-Item .env.example .env
-# macOS/Linux:           cp .env.example .env
-# then edit .env and set OLOSTEP_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY
-# (and GROQ_API_KEY from Phase 3). Never commit .env, never put keys in frontend/.
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
-### Supabase tables (one-time)
-
-Supabase Dashboard → SQL Editor → paste all of `supabase/schema.sql` → Run.
-Until this is done, database endpoints return a clear 502 pointing at the
-SQL file (credentials are otherwise already accepted). The schema enables
-RLS with permissive pre-auth `anon` policies — tighten to per-user policies
-when login/signup is implemented; a server-side service-role key bypasses
-RLS and is preferred when set.
-
-## Run
+Or using `pip`:
 
 ```bash
-uv run python -m app.main                       # http://127.0.0.1:8000
-# or: uv run uvicorn app.main:app --reload
-curl http://127.0.0.1:8000/health
-curl http://127.0.0.1:8000/scrapes -X POST -H "Content-Type: application/json" \
-  -d '{"url_to_scrape":"https://example.com","formats":["markdown","html"]}'
-# Frontend (separate terminal): cd frontend && npm run dev
-# Verified local URL depends on port availability (5173 or 5174); backend CORS defaults include both.
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -e .
+uvicorn app.main:app --reload --port 8000
 ```
 
-## Phase 2 API endpoints (no auth yet)
+The backend API will be available at `http://127.0.0.1:8000` (interactive docs at `http://127.0.0.1:8000/docs`).
 
-| Method & path | Purpose |
-| --- | --- |
-| `POST /students` · `GET /students/by-email?email=` · `GET/PATCH /students/{id}` | Student profile create/read/update |
-| `POST /opportunities` · `GET /opportunities/{id}` | Create/read one opportunity |
-| `GET /opportunities?opportunity_type=&country=&funding_type=&status=&q=&limit=&offset=` | List **all** opportunities with filters (never eligibility-filtered) as `{items,total,limit,offset}`; page with limit/offset until all `total` are shown (Explore page does this automatically) |
-| `GET /students/{id}/matches` | Stored matches for a student (+ nested opportunity) |
-| `POST /saved-opportunities` · `GET /students/{id}/saved-opportunities` · `DELETE /saved-opportunities/{id}` | Bookmarks |
-| `POST /agent-logs` · `GET /agent-logs?student_id=&limit=` | Agent activity log |
-| `POST /discovery/run` | Phase 3 deep-scan pipeline: `{queries:[...]}` or `{student_id}` (+ `max_results_per_query`, `max_scrapes`, `target_saved`) → search → dedupe → rank official-first → scrape → Groq extract → validate evidence → save + agent logs; keeps scanning while failures occur until `target_saved` is reached or `max_scrapes` is exhausted. Fails fast (500) before spending credits if `GROQ_API_KEY` is missing |
-| `POST /students/{id}/matches/generate` | Phase 4: evaluate eligibility + relevance for stored opportunities, upsert `matches` |
-| `GET /students/{id}/recommendations?limit=` | Phase 4: eligible matches ranked by relevance |
-
-**Eligibility vs relevance (Phase 4):** eligibility is deterministic
-(pass/fail/unknown per mandatory requirement → eligible/ineligible/
-uncertain; missing data ⇒ uncertain). Relevance is a separate 0–100
-score (field 30, degree 20, country 20, skills 20, funding 10) and never
-overrides a failed mandatory check.
-
-Swagger UI: `http://127.0.0.1:8000/docs`.
-
-## Demo flow
-
-1. Start the backend and frontend (see **Run**).
-2. Open **My Profile**, create a profile (for example: nationality
-   `Egyptian`, degree `Master`, field `Data Science`, CGPA `3.8`, preferred
-   country `Germany`, funding `fully_funded`), or load an existing profile
-   by email/ID. This MVP has no login yet; the student ID is kept only in
-   browser local storage.
-3. Open **Dashboard** or **AI Recommendations** and run discovery/matching.
-   With database tables created and a Groq key configured, the
-   backend performs Olostep Search → dedupe → Olostep Scrape → Groq
-   extraction → evidence validation → Supabase save → deterministic
-   matching. If setup is incomplete, the UI honestly displays the
-   backend's schema/config error instead of fabricated data.
-4. Open **Agent Activity** to show the real recorded pipeline events.
-5. Open **AI Recommendations** to generate/view eligible ranked matches,
-   **Explore All** to browse every stored opportunity with filters, and
-   **Saved** to manage bookmarks.
-
-## Verify with one real scrape
+### 5. Install & Run the Frontend
 
 ```bash
-uv run python scripts/verify_scrape.py https://example.com
+cd frontend
+npm install
+npm run dev
 ```
 
-Prints the scrape ID, page status/title, credits consumed, content lengths,
-and a short extracted-content preview. Exit code 2 means the API key is not
-configured.
+Open `http://127.0.0.1:5173` in your browser.
 
-## Test / lint
+---
+
+## Environment Variables
+
+### Backend (`.env`)
+
+| Variable | Required | Description | Example |
+| :--- | :--- | :--- | :--- |
+| `OLOSTEP_API_KEY` | Yes | API key for Olostep search & scrape | `your-olostep-api-key` |
+| `SUPABASE_URL` | Yes | Your Supabase project URL | `https://your-project-ref.supabase.co` |
+| `SUPABASE_ANON_KEY` | Yes | Supabase anonymous/public key | `your-supabase-anon-key` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional | Service role key (server-side only) | `your-service-role-key` |
+| `GROQ_API_KEY` | Yes* | Groq (`gsk_...`) or OpenRouter (`sk-or-v1-...`) key | `gsk_your-groq-key` |
+| `GROQ_MODEL` | Optional | Override extraction model | `llama-3.3-70b-versatile` |
+| `GROQ_BASE_URL` | Optional | Override OpenAI-compatible base URL | `https://api.groq.com/openai/v1` |
+| `OPENAI_API_KEY` | Fallback | Used only if `GROQ_API_KEY` is unset | `sk-your-openai-key` |
+| `CORS_ALLOW_ORIGINS` | Optional | Comma-separated allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173` |
+
+> *Security note: Never place backend API keys in `frontend/` or prefix them with `VITE_`, as Vite exposes `VITE_*` variables in the browser bundle.*
+
+### Frontend (`frontend/.env`)
+
+| Variable | Required | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `VITE_API_URL` | Optional | Base URL of the FastAPI backend | `http://127.0.0.1:8000` |
+
+---
+
+## How It Works
+
+1. **Profile Creation**: A student creates or loads their profile (degree, field of study, nationality, CGPA, skills, preferred countries, and funding preferences).
+2. **Discovery Pipeline**: Triggering discovery (`POST /discovery/run`) builds targeted search queries, fetches results via Olostep, scrapes the resulting pages, extracts structured opportunity JSON via Groq, validates the schema, and stores unique opportunities in Supabase.
+3. **Deterministic Matching**: Running match generation (`POST /students/{student_id}/matches/generate`) evaluates every stored opportunity against the student's profile using pure Python rules, producing an eligibility status and `0–100` relevance score.
+4. **Review & Bookmark**: Students browse recommendations, inspect eligibility reasoning, bookmark opportunities, and monitor pipeline events in **Agent Activity**.
+
+---
+
+## API Documentation
+
+<details>
+<summary>Click to view core FastAPI endpoints (verified in <code>app/main.py</code>)</summary>
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Health check |
+| `POST` | `/scrapes` | Run an Olostep scrape on a target URL |
+| `POST` | `/students` | Create a new student profile |
+| `GET` | `/students/by-email` | Look up a student profile by email |
+| `GET` | `/students/{student_id}` | Fetch a student profile by ID |
+| `PATCH` | `/students/{student_id}` | Update a student profile |
+| `POST` | `/opportunities` | Create/store an opportunity |
+| `GET` | `/opportunities` | List opportunities with optional filters |
+| `GET` | `/opportunities/{opportunity_id}` | Fetch a single opportunity |
+| `POST` | `/discovery/run` | Run automated Olostep + LLM discovery pipeline |
+| `POST` | `/students/{student_id}/matches/generate` | Generate deterministic matches for a student |
+| `GET` | `/students/{student_id}/matches` | List stored matches for a student |
+| `GET` | `/students/{student_id}/recommendations` | Get ranked eligible recommendations |
+| `POST` | `/students/{student_id}/saved-opportunities` | Bookmark an opportunity |
+| `GET` | `/students/{student_id}/saved-opportunities` | List bookmarked opportunities |
+| `DELETE` | `/saved-opportunities/{saved_id}` | Remove a bookmark |
+| `POST` | `/agent-logs` | Create an agent activity log entry |
+| `GET` | `/agent-logs` | List agent activity logs |
+
+</details>
+
+---
+
+## Testing & Verification
+
+### Backend Tests & Linting
 
 ```bash
+# Run pytest suite
 uv run pytest
+
+# Run ruff linter
 uv run ruff check .
-uv run ruff format --check .
-cd frontend && npm run lint && npm run build
 ```
 
-## Environment variables
+### Frontend Build & Linting
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `OLOSTEP_API_KEY` | *(required)* | Olostep API key (server-side only) |
-| `OLOSTEP_BASE_URL` | `https://api.olostep.com/v1` | API base URL |
-| `OLOSTEP_CONNECT_TIMEOUT_SECONDS` | `10` | Connect/write/pool timeout |
-| `OLOSTEP_READ_TIMEOUT_SECONDS` | `90` | Read timeout per scrape |
-| `SUPABASE_URL` | *(required for DB endpoints)* | Supabase project URL (server-side) |
-| `SUPABASE_ANON_KEY` | *(required for DB endpoints)* | Supabase anon key (server-side only here) |
-| `SUPABASE_SERVICE_ROLE_KEY` | *(optional, preferred)* | Bypasses RLS; server-side only, never expose |
-| `GROQ_API_KEY` | *(required from Phase 3)* | Groq key for extraction (`gsk_...`); OpenRouter `sk-or-v1-...` keys also work — endpoint auto-detected (server-side only) |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` (Groq) / `nvidia/nemotron-3.5-super-vl:free` (OpenRouter free tier) | Extraction model |
-| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible base URL override |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | — | Legacy fallback, used only when `GROQ_API_KEY` is unset |
-| `CORS_ALLOW_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174` | Comma-separated browser origins |
-| `VITE_API_URL` (frontend) | `http://127.0.0.1:8000` | Public FastAPI base URL only — never put secrets in Vite env vars |
+```bash
+cd frontend
+npm run build
+npm run lint
+```
 
-## Future Olostep capabilities
+---
 
-Searches, answers, batches, crawls, maps, retrieve, files, and schedules
-are **not** implemented yet. Add them as new methods/resources in
-`olostep_service.py` following the official API reference for each — do not
-invent endpoint shapes.
+## Challenges and Solutions
+
+- **LLM Hallucinations in Eligibility**: Relying on LLMs to decide whether a student qualifies for a scholarship can produce false positives. **Solution**: Separated concerns—LLMs only extract structured facts from scraped pages, while `eligibility_service.py` and `matching_service.py` compute eligibility and scores deterministically in Python.
+- **Provider Flexibility**: Different environments may use Groq or OpenRouter keys. **Solution**: `app/core/config.py` auto-detects the provider endpoint and default model from the API key prefix (`gsk_` vs `sk-or-v1-`).
+
+---
+
+## Future Improvements
+
+- Add user authentication (e.g., Supabase Auth) so students can securely manage personal profiles across devices.
+- Schedule automated background discovery runs for saved student preferences.
+- Add deadline reminder notifications and application checklist tracking.
+
+---
+
+## Contributing
+
+1. Fork the repository.
+2. Create a feature branch (`git checkout -b feature/your-feature`).
+3. Commit your changes and ensure `pytest`, `ruff check .`, and `npm run build` pass.
+4. Open a Pull Request describing your changes.
+
+---
+
+## License
+
+`TODO`: Add a `LICENSE` file to the repository root and specify the chosen license here.
+
+---
+
+## Acknowledgements
+
+- [Olostep](https://www.olostep.com/) for web search and scraping APIs
+- [Groq](https://groq.com/) for fast LLM inference
+- [Supabase](https://supabase.com/) for PostgreSQL hosting
+- [FastAPI](https://fastapi.tiangolo.com/), [React](https://react.dev/), and [Tailwind CSS](https://tailwindcss.com/)
