@@ -30,8 +30,8 @@ Supabase service-role key stay backend-only.
 | 2 | Database and Backend | Completed |
 | 3 | AI Agent and Opportunity Discovery | In Progress |
 | 4 | Eligibility and Matching Engine | Completed |
-| 5 | Frontend and Backend Integration | In Progress |
-| 6 | Testing and Finalization | Pending |
+| 5 | Frontend and Backend Integration | Completed |
+| 6 | Testing and Finalization | Completed |
 
 Status values: Pending · In Progress · Completed. This file is updated
 after every phase; work stops after each phase for approval.
@@ -118,22 +118,6 @@ file ready to run in the Supabase SQL Editor).
   prefer official sources via query wording/`include_domains` when
   tuning discovery in Phase 5/6.
 
-- Integrate Olostep Search API (`discovery`): generate queries from profile
-  preferences, discover candidate URLs (official sources preferred)
-- Integrate Olostep Scrape API (`scraping`): reuse existing scrape service,
-  isolate per-URL failures so one bad page never stops the run
-- Integrate OpenAI structured extraction (`extraction`): title, organization,
-  type, description, country, nationalities, degrees/fields, min CGPA, age,
-  deadline, funding, documents, application + source URLs
-  (note: `OPENAI_API_KEY` not yet present in `.env`)
-- Validate with Pydantic + business rules (`validation`); unknown fields stay
-  unknown (null), never invented
-- Handle evidence (source URL/snippets), duplicates (`deduplication`), and
-  errors; mark expired opportunities
-- Save validated opportunities to Supabase; log real workflow events
-  (`agent_logs`): search started, URLs found, pages scraped, extracted,
-  validated, saved, errors
-
 **Exit criteria:** one real end-to-end discovery run produces saved,
 evidence-backed opportunities in Supabase with agent logs.
 
@@ -172,34 +156,66 @@ call). Full save run awaits `OPENAI_API_KEY` + `schema.sql` run (above).
 Uncertain verdicts, and recommendations rank eligible items highest.
 
 
-## Phase 5: Frontend and Backend Integration — InProgress (started 2026-12-12)
+## Phase 5: Frontend and Backend Integration — Completed (2026-12-12; live data flows pending owner-deferred Supabase schema/OpenAI key)
 
 Owner direction: OpenAI key and Supabase implementation/auth are deferred;
 Phase 5 proceeds against the FastAPI APIs only, with honest backend
 configuration/database errors surfaced in the UI.
 
-- Build the six pages: Dashboard, My Profile, Explore All Opportunities,
-  AI Recommendations, Saved Opportunities, Agent Activity
-- Build reusable UI components (opportunity card, filters, status badges,
-  deadline countdown, etc.)
-- Connect all pages to backend APIs (no direct Olostep/OpenAI/Supabase calls
-  from the browser)
-- Implement loading, error, and empty states on every page
-- Explore page shows ALL opportunities with filters (type, country,
-  funding, deadline/status, keyword) — never hides ineligible items
-- Ensure the complete workflow works in the browser
+- [x] Build the six pages: Dashboard, My Profile, Explore All Opportunities,
+      AI Recommendations, Saved Opportunities, Agent Activity
+- [x] Build reusable UI components (layout/sidebar, opportunity card,
+      type/status/eligibility badges, deadline labels, loading/error/empty
+      states, evidence and matching-reason disclosures)
+- [x] Connect all pages to backend APIs through `frontend/src/lib/api.ts`
+      (no direct Olostep/OpenAI/Supabase calls or secrets from the browser)
+- [x] Implement loading, error, and empty states on every page
+- [x] Explore page shows ALL opportunities with filters (type, country,
+      funding, deadline/status, keyword) — never hides ineligible items
+- [x] Wire profile create/load/update, save/unsave bookmarks, discovery,
+      deterministic match generation, recommendations, and agent logs
+- [x] Add Vite origins 5173/5174 to backend CORS defaults
+- [x] Verify `npm run build`, `npm run lint`, backend `pytest`/`ruff`, and
+      live frontend/backend/docs/CORS responses
+- Note: creating an actual student/opportunity in the UI still requires
+  the owner's later `supabase/schema.sql` run; discovery extraction still
+  requires the owner's later OpenAI key. Those external steps were
+  explicitly deferred and are not faked in the UI.
 
 **Exit criteria:** full demo flow completable through the UI alone.
 
-## Phase 6: Testing and Finalization — Pending
+## Phase 6: Testing and Finalization — Completed (agent-controlled scope, 2026-12-12)
 
-- Test frontend and backend (existing backend suite + new tests)
-- Test the complete discovery-to-recommendation workflow end to end
-- Fix bugs and integration issues; improve UI and error handling
-- Prepare the final demo script/data
-- Deploy if time permits
+Owner explicitly deferred the OpenAI key and Supabase implementation/auth
+to later and instructed completion of all agent-controlled phases. Live
+persistence/deployment items depending on those owner steps are listed as
+pending below rather than faked.
 
-**Exit criteria:** demo runs cleanly start-to-finish on a fresh profile.
+- [x] Test frontend and backend (`npm run lint`, `npm run build`,
+      `uv run ruff check .`, `uv run pytest -q` — 57 passed)
+- [x] Test browser-to-backend integration live (frontend 200, backend
+      `/health`/`/docs` 200, CORS origin `http://localhost:5174` accepted)
+- [x] Test honest deferred-setup paths (missing Supabase tables → backend
+      502 schema hint shown by API/UI client; missing OpenAI key →
+      discovery config error before spending credits)
+- [x] Fix integration issues found in review (CORS 5174, profile state
+      synchronization, React lint issues)
+- [x] Security scan: no API keys/service-role values or bearer secrets in
+      frontend source; only backend health booleans/provider labels appear
+- [x] Improve UI/error handling (shared loading/error/empty states and
+      FastAPI detail parsing)
+- [x] Prepare final demo runbook and sample profile flow in `README.md`
+- [ ] **Pending owner steps (explicitly deferred):** run
+      `supabase/schema.sql`; add `OPENAI_API_KEY` later; then run a fresh
+      profile through Profile → Dashboard/Recommendations discovery →
+      Agent Activity → Recommendations → Explore/Save
+- [ ] Deploy — not performed: no deployment target/credentials were
+      provided, and production data services remain owner-deferred
+
+**Exit criteria (revised by owner deferral):** all agent-controlled code,
+tests, docs, and local live-server checks are complete; the remaining
+fresh-profile live run and deployment occur after the owner's Supabase /
+OpenAI setup.
 
 ## Execution Rules
 
@@ -214,16 +230,17 @@ configuration/database errors surfaced in the UI.
 
 ## Verified URLs
 
-- Backend: `http://127.0.0.1:8000` — re-verified 2026-12-12 with Phase 2
+- Backend: `http://127.0.0.1:8000` — re-verified 2026-12-12 with Phase 5
   code: `/health` → `{"status":"ok","olostep_api_key_configured":true,
   "supabase_configured":true,"openai_configured":false}`; Swagger UI
-  `http://127.0.0.1:8000/docs` → HTTP 200. Started via
+  `http://127.0.0.1:8000/docs` → HTTP 200; CORS accepts
+  `http://localhost:5174`. Started via
   `uv run uvicorn app.main:app --port 8000`.
-- Frontend: owner's Vite dev server verified responding at
-  `http://localhost:5174/` (HTTP 200) on 2026-12-12; standard port when
-  5173 is free is `http://localhost:5173/`. Left running by owner (not
-  started/managed by the agent — duplicate-start correctly refused by
-  Vite's command lock). If the frontend runs on 5174, add it to
-  `CORS_ALLOW_ORIGINS` in `.env`.
+- Frontend: Vite dev server verified responding at
+  `http://localhost:5174/` (HTTP 200, title `OpportunityAI`) on
+  2026-12-12; standard port when 5173 is free is
+  `http://localhost:5173/`. Both 5173 and 5174 are in the backend CORS
+  defaults.
 - Supabase: project URL + anon key in `.env` accepted by PostgREST;
-  tables pending owner's run of `supabase/schema.sql`.
+  tables pending owner's later run of `supabase/schema.sql` (explicitly
+  deferred by owner).

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Layout from './components/Layout'
 import { api } from './lib/api'
 import { errorText } from './lib/format'
@@ -19,7 +19,6 @@ export default function App() {
   const [savedLoading, setSavedLoading] = useState(false)
   const [savedError, setSavedError] = useState<string | null>(null)
   const [saveBusyIds, setSaveBusyIds] = useState<Set<string>>(new Set())
-  const initialLoadDone = useRef(false)
 
   const savedIds = useMemo(
     () => new Set(savedItems.map((item) => item.opportunity_id)),
@@ -38,8 +37,6 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (initialLoadDone.current) return
-    initialLoadDone.current = true
     const storedId = window.localStorage.getItem(STUDENT_STORAGE_KEY)
     if (!storedId) return
 
@@ -135,11 +132,7 @@ export default function App() {
           onToggleSave={handleToggleSave}
         />
       ) : page === 'profile' ? (
-        <ProfilePage
-          key={student?.id ?? 'new-profile'}
-          student={student}
-          onStudentChange={handleStudentChange}
-        />
+        <ProfilePage student={student} onStudentChange={handleStudentChange} />
       ) : page === 'explore' ? (
         <ExplorePage
           student={student}

@@ -99,6 +99,16 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [previousStudentId, setPreviousStudentId] = useState<string | null>(
+    student?.id ?? null,
+  )
+
+  const currentStudentId = student?.id ?? null
+  if (currentStudentId !== previousStudentId) {
+    setPreviousStudentId(currentStudentId)
+    setForm(formFromStudent(student))
+    setLoadEmail(student?.email ?? '')
+  }
 
   function update(field: keyof FormState, value: string) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -134,6 +144,8 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
     setError(null)
     try {
       const loaded = await api.getStudentByEmail(loadEmail.trim())
+      setForm(formFromStudent(loaded))
+      setLoadEmail(loaded.email)
       onStudentChange(loaded)
       setMessage('Existing profile loaded.')
     } catch (err) {
@@ -150,6 +162,8 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
     setError(null)
     try {
       const loaded = await api.getStudent(loadId.trim())
+      setForm(formFromStudent(loaded))
+      setLoadEmail(loaded.email)
       onStudentChange(loaded)
       setMessage('Profile loaded by student ID.')
     } catch (err) {

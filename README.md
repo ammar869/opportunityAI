@@ -4,8 +4,9 @@ AI-powered opportunity discovery and matching for students. FastAPI backend
 that scrapes URLs through the [Olostep API](https://docs.olostep.com)
 (`POST /v1/scrapes`) and stores students/opportunities/matches/logs in
 Supabase PostgreSQL. See `IMPLEMENTATION_PLAN.md` for the phased roadmap
-(Phase 1 Project Setup ✅, Phase 2 Database & Backend ✅ — Supabase
-login/signup deferred, no auth yet).
+(Phases 1, 2, 4, and 5 code are complete; Phase 3 live persistence awaits
+the owner's deferred Supabase schema run and OpenAI key; Supabase
+login/signup is deferred, no auth yet).
 
 ## Architecture
 
@@ -25,7 +26,10 @@ app/
     ├── discovery_service.py    Pipeline: search→scrape→extract→validate→save (Phase 3)
     ├── eligibility_service.py  Deterministic eligibility checks (Phase 4)
     └── matching_service.py     Relevance scoring 0–100 + match generation (Phase 4)
-frontend/                       React + Vite + Tailwind (react-ts template)
+frontend/                       React + Vite + Tailwind + TypeScript
+├── src/lib/api.ts              Typed FastAPI client (browser-safe; no secrets)
+├── src/components/             Layout, opportunity cards, badges, page states
+└── src/pages/                  Dashboard, Profile, Explore, Recommendations, Saved, Activity
 supabase/
 └── schema.sql                  Tables for Supabase SQL Editor — run once
 scripts/
@@ -89,8 +93,8 @@ uv run python -m app.main                       # http://127.0.0.1:8000
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/scrapes -X POST -H "Content-Type: application/json" \
   -d '{"url_to_scrape":"https://example.com","formats":["markdown","html"]}'
-# Frontend (separate terminal): cd frontend && npm run dev  → http://localhost:5173
-# If Vite picks another port (e.g. 5174), add it to CORS_ALLOW_ORIGINS in .env.
+# Frontend (separate terminal): cd frontend && npm run dev
+# Verified local URL depends on port availability (5173 or 5174); backend CORS defaults include both.
 ```
 
 ## Phase 2 API endpoints (no auth yet)
@@ -115,6 +119,25 @@ overrides a failed mandatory check.
 
 Swagger UI: `http://127.0.0.1:8000/docs`.
 
+## Demo flow
+
+1. Start the backend and frontend (see **Run**).
+2. Open **My Profile**, create a profile (for example: nationality
+   `Egyptian`, degree `Master`, field `Data Science`, CGPA `3.8`, preferred
+   country `Germany`, funding `fully_funded`), or load an existing profile
+   by email/ID. This MVP has no login yet; the student ID is kept only in
+   browser local storage.
+3. Open **Dashboard** or **AI Recommendations** and run discovery/matching.
+   With database tables created and an OpenAI key configured later, the
+   backend performs Olostep Search → dedupe → Olostep Scrape → OpenAI
+   extraction → evidence validation → Supabase save → deterministic
+   matching. Until those owner-deferred steps are done, the UI honestly
+   displays the backend's schema/config error instead of fabricated data.
+4. Open **Agent Activity** to show the real recorded pipeline events.
+5. Open **AI Recommendations** to generate/view eligible ranked matches,
+   **Explore All** to browse every stored opportunity with filters, and
+   **Saved** to manage bookmarks.
+
 ## Verify with one real scrape
 
 ```bash
@@ -131,6 +154,7 @@ configured.
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+cd frontend && npm run lint && npm run build
 ```
 
 ## Environment variables
@@ -146,7 +170,8 @@ uv run ruff format --check .
 | `SUPABASE_SERVICE_ROLE_KEY` | *(optional, preferred)* | Bypasses RLS; server-side only, never expose |
 | `OPENAI_API_KEY` | *(required from Phase 3)* | OpenAI key for extraction (server-side only) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Structured-outputs extraction model |
-| `CORS_ALLOW_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated browser origins |
+| `CORS_ALLOW_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174` | Comma-separated browser origins |
+| `VITE_API_URL` (frontend) | `http://127.0.0.1:8000` | Public FastAPI base URL only — never put secrets in Vite env vars |
 
 ## Future Olostep capabilities
 
