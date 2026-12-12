@@ -184,6 +184,21 @@ class OpportunityResponse(BaseModel):
     updated_at: datetime | None = None
 
 
+class OpportunityListResponse(BaseModel):
+    """One page of opportunities plus the total matching the filters.
+
+    ``total`` counts every stored row matching the active filters (before
+    limit/offset), so clients can page until all opportunities are shown.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[OpportunityResponse] = Field(default_factory=list)
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)
+
+
 # ---------------------------------------------------------------------------
 # Matches / saved opportunities / agent logs
 # ---------------------------------------------------------------------------

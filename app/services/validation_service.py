@@ -39,8 +39,27 @@ def canonicalize_url(url: str) -> str:
     return urlunparse((parsed.scheme.lower(), netloc, path, parsed.params, parsed.query, ""))
 
 
+_PUNCT_TRANSLATION = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "`": "",
+        "*": "",
+    }
+)
+
+
 def _normalize_text(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().lower()
+    """Normalize for evidence matching: case/whitespace-insensitive, and
+    tolerant of curly quotes, dashes, markdown emphasis/link syntax —
+    the words themselves must still appear verbatim in the source."""
+    flattened = text.translate(_PUNCT_TRANSLATION)
+    flattened = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", flattened)
+    return re.sub(r"\s+", " ", flattened).strip().lower()
 
 
 @dataclass
@@ -117,6 +136,11 @@ def validate_extracted(
         return ValidationResult(opportunity=None, issues=issues, warnings=warnings)
 
     deadline = extracted.application_deadline
+    if deadline is not None and deadline.year > today.year + 15:
+        # Implausible far-future year (extraction artifact): drop the date
+        # rather than inventing a correction; record stays usable.
+        warnings.append("implausible_deadline_dropped")
+        deadline = None
     status = "expired" if deadline is not None and deadline < today else "active"
     opportunity = OpportunityCreate(
         title=title,

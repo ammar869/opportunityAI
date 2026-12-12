@@ -17,6 +17,8 @@ const selectClass =
 const inputClass = selectClass
 const labelClass = 'block text-xs font-bold uppercase tracking-wide text-slate-500'
 
+const PAGE_SIZE = 24
+
 export default function ExplorePage({
   student,
   savedIds,
@@ -30,30 +32,58 @@ export default function ExplorePage({
   const [keyword, setKeyword] = useState('')
   const [appliedKeyword, setAppliedKeyword] = useState('')
   const [items, setItems] = useState<Opportunity[]>([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  const currentFilters = useCallback(
+    (offset: number): OpportunityFilters => ({
+      opportunity_type: opportunityType || undefined,
+      country: country.trim() || undefined,
+      funding_type: fundingType.trim() || undefined,
+      status: status || undefined,
+      q: appliedKeyword.trim() || undefined,
+      limit: PAGE_SIZE,
+      offset,
+    }),
+    [appliedKeyword, country, fundingType, opportunityType, status],
+  )
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const filters: OpportunityFilters = {
-        opportunity_type: opportunityType || undefined,
-        country: country.trim() || undefined,
-        funding_type: fundingType.trim() || undefined,
-        status: status || undefined,
-        q: appliedKeyword.trim() || undefined,
-        limit: 200,
-      }
-      setItems(await api.listOpportunities(filters))
+      const page = await api.listOpportunities(currentFilters(0))
+      setItems(page.items)
+      setTotal(page.total)
     } catch (err) {
       setItems([])
+      setTotal(0)
       setError(errorText(err))
     } finally {
       setLoading(false)
     }
-  }, [appliedKeyword, country, fundingType, opportunityType, status])
+  }, [currentFilters])
+
+  async function loadMore() {
+    if (loadingMore || items.length >= total) return
+    setLoadingMore(true)
+    setActionError(null)
+    try {
+      const page = await api.listOpportunities(currentFilters(items.length))
+      setTotal(page.total)
+      setItems((previous) => {
+        const seen = new Set(previous.map((item) => item.id))
+        return [...previous, ...page.items.filter((item) => !seen.has(item.id))]
+      })
+    } catch (err) {
+      setActionError(errorText(err))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -199,14 +229,16 @@ export default function ExplorePage({
       ) : items.length === 0 ? (
         <EmptyState
           title="No opportunities match these filters"
-          message="Try clearing filters, or run discovery from the Dashboard or Recommendations page after the backend database/OpenAI setup is available."
+          message="Try clearing filters, or run discovery from the Dashboard or Recommendations page, then check back here for stored opportunities."
           actionLabel="Clear filters"
           onAction={clearFilters}
         />
       ) : (
         <>
           <p className="mb-4 text-sm font-medium text-slate-500">
-            {items.length} {items.length === 1 ? 'opportunity' : 'opportunities'} found
+            Showing {items.length} of {total}{' '}
+            {total === 1 ? 'opportunity' : 'opportunities'}
+            {items.length >= total ? ' — all matching opportunities are shown' : ''}
           </p>
           <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
             {items.map((opportunity) => (
@@ -219,6 +251,20 @@ export default function ExplorePage({
               />
             ))}
           </div>
+          {items.length < total ? (
+            <div className="mt-8 text-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+                className="rounded-lg bg-slate-950 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-wait disabled:opacity-60"
+              >
+                {loadingMore
+                  ? 'Loading more…'
+                  : `Load more (${total - items.length} remaining)`}
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </>

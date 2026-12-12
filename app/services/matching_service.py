@@ -155,10 +155,24 @@ class MatchingService:
     ) -> MatchingRunResponse:
         """Evaluate eligibility + relevance for stored opportunities; upsert matches."""
         student = await self._require_student(student_id)
-        opportunities = await self._supabase.list_opportunities(
-            status="active" if request.only_active else None,
-            limit=request.limit,
-        )
+        # Page through ALL stored opportunities (up to request.limit) rather
+        # than only the first page, so match generation covers the full
+        # directory shown on Explore.
+        opportunities: list = []
+        offset = 0
+        while len(opportunities) < request.limit:
+            batch_limit = min(500, request.limit - len(opportunities))
+            batch, total = await self._supabase.list_opportunities_page(
+                status="active" if request.only_active else None,
+                limit=batch_limit,
+                offset=offset,
+            )
+            if not batch:
+                break
+            opportunities.extend(batch)
+            offset += len(batch)
+            if offset >= total:
+                break
 
         eligible = ineligible = uncertain = failures = 0
         recommendations: list[MatchResponse] = []

@@ -122,6 +122,30 @@ def test_list_opportunities_builds_postgrest_filters():
     assert "title.ilike.%Germany study%" in params["or"]
 
 
+def test_list_opportunities_page_reads_total_from_content_range():
+    row = {
+        "id": OPPORTUNITY_ID,
+        "title": "Fully Funded Scholarship in Germany",
+        "source_url": "https://example.com/scholarship",
+        "status": "active",
+    }
+    recorder = RecordingTransport(
+        lambda req: httpx.Response(206, json=[row], headers={"Content-Range": "0-0/42"})
+    )
+    service = SupabaseService(make_settings(), transport=recorder.transport)
+
+    items, total = asyncio.run(
+        service.list_opportunities_page(opportunity_type="scholarship", limit=1, offset=0)
+    )
+
+    assert total == 42
+    assert len(items) == 1
+    assert items[0].title == "Fully Funded Scholarship in Germany"
+    sent = recorder.requests[0]
+    assert sent.headers["Prefer"] == "count=exact"
+    assert sent.url.params["limit"] == "1"
+
+
 def test_get_student_returns_none_when_no_row():
     recorder = RecordingTransport(lambda req: httpx.Response(200, json=[]))
     service = SupabaseService(make_settings(), transport=recorder.transport)

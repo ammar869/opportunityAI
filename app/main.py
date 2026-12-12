@@ -8,7 +8,7 @@ Endpoints:
 - ``POST /students/{id}/matches/generate`` + ``GET .../recommendations``
   via the Phase 4 eligibility/matching engines
 
-The browser only ever talks to this backend; Olostep/OpenAI/Supabase keys
+The browser only ever talks to this backend; Olostep/Groq/Supabase keys
 stay server-side.
 """
 
@@ -31,6 +31,7 @@ from app.schemas.opportunity import (
     AgentLogResponse,
     MatchResponse,
     OpportunityCreate,
+    OpportunityListResponse,
     OpportunityResponse,
     OpportunityStatus,
     OpportunityType,
@@ -199,7 +200,12 @@ async def health(request: Request) -> dict[str, object]:
         "status": "ok",
         "olostep_api_key_configured": settings.api_key_configured,
         "supabase_configured": settings.supabase_configured,
+        "groq_configured": settings.groq_configured,
+        "llm_configured": settings.llm_configured,
+        # Deprecated alias kept so older clients/tests keep working.
         "openai_configured": settings.openai_configured,
+        "llm_provider": settings.llm_provider,
+        "llm_model": settings.llm_model,
     }
 
 
@@ -270,7 +276,7 @@ async def create_opportunity(
     return await service.create_opportunity(payload)
 
 
-@app.get("/opportunities", response_model=list[OpportunityResponse])
+@app.get("/opportunities", response_model=OpportunityListResponse)
 async def list_opportunities(
     service: SupabaseDep,
     opportunity_type: OpportunityType | None = None,
@@ -280,9 +286,14 @@ async def list_opportunities(
     q: str | None = Query(default=None, min_length=1),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-) -> list[OpportunityResponse]:
-    """List ALL opportunities (never filtered by a student's eligibility)."""
-    return await service.list_opportunities(
+) -> OpportunityListResponse:
+    """List ALL opportunities, one page at a time.
+
+    Never filtered by a student's eligibility. ``total`` counts every row
+    matching the active filters, so clients can page with limit/offset
+    until all matching opportunities are shown.
+    """
+    items, total = await service.list_opportunities_page(
         opportunity_type=opportunity_type,
         country=country,
         funding_type=funding_type,
@@ -291,6 +302,7 @@ async def list_opportunities(
         limit=limit,
         offset=offset,
     )
+    return OpportunityListResponse(items=items, total=total, limit=limit, offset=offset)
 
 
 @app.get("/opportunities/{opportunity_id}", response_model=OpportunityResponse)

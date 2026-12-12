@@ -8,7 +8,7 @@ logs, or error messages.
 
 from functools import lru_cache
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PLACEHOLDER_API_KEYS = frozenset(
@@ -20,11 +20,27 @@ _PLACEHOLDER_API_KEYS = frozenset(
         "replace-with-your-supabase-anon-key",
         "replace-with-your-supabase-service-role-key",
         "replace-with-your-openai-api-key",
+        "replace-with-your-groq-api-key",
         "your-openai-api-key",
+        "your-groq-api-key",
         "changeme",
         "<your-api-key>",
     }
 )
+
+#: Default extraction endpoints/models per detected LLM provider. Groq keys
+#: start with ``gsk_``; OpenRouter keys start with ``sk-or-`` and are also
+#: accepted via ``GROQ_API_KEY`` (both expose an OpenAI-compatible API, so the
+#: ``openai`` SDK can drive either with a custom ``base_url``).
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
+GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile"
+# Free-tier OpenRouter keys cannot call paid models, so the default is a
+# :free model verified live to support JSON extraction. Override with
+# GROQ_MODEL when a funded key/model is available.
+OPENROUTER_DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
 
 
 class ConfigurationError(RuntimeError):
@@ -39,6 +55,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        populate_by_name=True,
     )
 
     olostep_api_key: SecretStr | None = Field(default=None)
@@ -52,9 +69,24 @@ class Settings(BaseSettings):
     supabase_anon_key: SecretStr | None = Field(default=None)
     supabase_service_role_key: SecretStr | None = Field(default=None)
 
-    # OpenAI (used from Phase 3 extraction onwards).
+    # LLM extraction (Phase 3): Groq is the primary provider, reached through
+    # its OpenAI-compatible API. ``GROQ_API_KEY``/``LLM_API_KEY`` may hold a
+    # Groq key (``gsk_...``) or an OpenRouter key (``sk-or-v1-...``); the
+    # endpoint is auto-detected from the key prefix unless explicitly set.
+    groq_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("GROQ_API_KEY", "LLM_API_KEY")
+    )
+    groq_base_url: str | None = Field(
+        default=None, validation_alias=AliasChoices("GROQ_BASE_URL", "LLM_BASE_URL")
+    )
+    groq_model: str | None = Field(
+        default=None, validation_alias=AliasChoices("GROQ_MODEL", "LLM_MODEL")
+    )
+
+    # Legacy OpenAI settings (deprecated; still honoured when no Groq/OpenRouter
+    # key is configured so older ``.env`` files keep working).
     openai_api_key: SecretStr | None = Field(default=None)
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str | None = Field(default=None)
 
     cors_allow_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
@@ -79,6 +111,26 @@ class Settings(BaseSettings):
         if not normalized.startswith(("https://", "http://")):
             raise ValueError("SUPABASE_URL must start with https:// or http://")
         return normalized
+
+    @field_validator("groq_base_url", mode="after")
+    @classmethod
+    def _normalize_groq_base_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().rstrip("/")
+        if not normalized:
+            return None
+        if not normalized.startswith(("https://", "http://")):
+            raise ValueError("GROQ_BASE_URL must start with https:// or http://")
+        return normalized
+
+    @field_validator("groq_model", "openai_model", mode="after")
+    @classmethod
+    def _normalize_llm_model(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
 
     @property
     def cors_origins(self) -> list[str]:
@@ -110,19 +162,76 @@ class Settings(BaseSettings):
         return self.supabase_url is not None and self._raw_supabase_key() is not None
 
     @property
-    def openai_configured(self) -> bool:
-        """Return True when a real OpenAI API key is configured."""
-        return self._raw_secret(self.openai_api_key) is not None
+    def llm_provider(self) -> str:
+        """Detected LLM provider: ``groq``, ``openrouter``, or ``openai``.
 
-    def require_openai_key(self) -> str:
-        """Return the OpenAI API key or raise ConfigurationError (server-side only)."""
-        api_key = self._raw_secret(self.openai_api_key)
+        A key in ``GROQ_API_KEY`` starting with ``sk-or-`` is OpenRouter;
+        any other Groq-env key is treated as Groq. Legacy ``OPENAI_API_KEY``
+        (with no Groq key) resolves to ``openai``. Defaults to ``groq`` when
+        no key is configured.
+        """
+        groq_key = self._raw_secret(self.groq_api_key)
+        if groq_key is not None:
+            return "openrouter" if groq_key.startswith("sk-or-") else "groq"
+        if self._raw_secret(self.openai_api_key) is not None:
+            return "openai"
+        return "groq"
+
+    @property
+    def llm_base_url(self) -> str:
+        """Resolved OpenAI-compatible base URL for the detected provider."""
+        if self.groq_base_url:
+            return self.groq_base_url
+        return {
+            "groq": GROQ_BASE_URL,
+            "openrouter": OPENROUTER_BASE_URL,
+            "openai": OPENAI_BASE_URL,
+        }[self.llm_provider]
+
+    @property
+    def llm_model(self) -> str:
+        """Resolved extraction model (explicit setting wins over the default)."""
+        explicit = self.groq_model or self.openai_model
+        if explicit:
+            return explicit
+        return {
+            "groq": GROQ_DEFAULT_MODEL,
+            "openrouter": OPENROUTER_DEFAULT_MODEL,
+            "openai": OPENAI_DEFAULT_MODEL,
+        }[self.llm_provider]
+
+    @property
+    def groq_configured(self) -> bool:
+        """Return True when a Groq/OpenRouter extraction key is configured."""
+        return self._raw_secret(self.groq_api_key) is not None
+
+    @property
+    def llm_configured(self) -> bool:
+        """Return True when any usable extraction LLM key is configured."""
+        return self._raw_llm_key() is not None
+
+    @property
+    def openai_configured(self) -> bool:
+        """Deprecated alias for :attr:`llm_configured` (kept for compatibility)."""
+        return self.llm_configured
+
+    def require_groq_key(self) -> str:
+        """Return the extraction LLM key or raise ConfigurationError (server-side only)."""
+        api_key = self._raw_llm_key()
         if api_key is None:
             raise ConfigurationError(
-                "OPENAI_API_KEY is not configured. Set OPENAI_API_KEY in the "
-                "server-side .env to your OpenAI API key."
+                "GROQ_API_KEY is not configured. Set GROQ_API_KEY in the "
+                "server-side .env to your Groq API key "
+                "(console.groq.com/keys; OpenRouter sk-or-... keys also work)."
             )
         return api_key
+
+    def require_openai_key(self) -> str:
+        """Deprecated alias for :meth:`require_groq_key`."""
+        return self.require_groq_key()
+
+    def _raw_llm_key(self) -> str | None:
+        return self._raw_secret(self.groq_api_key) or self._raw_secret(self.openai_api_key)
 
     def require_supabase_url(self) -> str:
         """Return the Supabase project URL or raise ConfigurationError."""

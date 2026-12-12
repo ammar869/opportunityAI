@@ -96,7 +96,7 @@ class SupabaseService:
             )
         return self._client
 
-    async def _request(
+    async def _send_request(
         self,
         method: str,
         table: str,
@@ -104,8 +104,11 @@ class SupabaseService:
         params: dict[str, str] | None = None,
         json_body: Any = None,
         prefer: str | None = None,
-    ) -> Any:
-        """Make one PostgREST request (no retries) and return parsed JSON."""
+    ) -> httpx.Response:
+        """Make one PostgREST request (no retries); return the raw response.
+
+        Raises a mapped SupabaseError for any non-2xx status.
+        """
         api_key = self._settings.require_supabase_key()
         headers = {"Prefer": prefer} if prefer else None
         started = time.monotonic()
@@ -125,17 +128,38 @@ class SupabaseService:
                 code="connection_error",
             ) from exc
 
-        if response.status_code in {200, 201, 204}:
-            if response.status_code == 204 or not response.content:
-                return None
-            try:
-                return response.json()
-            except ValueError as exc:
-                raise SupabaseAPIError(
-                    "Supabase returned a non-JSON response.",
-                    status_code=response.status_code,
-                ) from exc
+        # 206 Partial Content: PostgREST returns it for count=exact paging
+        # when the requested range is a strict subset of the total.
+        if response.status_code in {200, 201, 204, 206}:
+            return response
         raise self._build_error(table, response, elapsed_ms=(time.monotonic() - started) * 1000)
+
+    @staticmethod
+    def _response_json(response: httpx.Response) -> Any:
+        if response.status_code == 204 or not response.content:
+            return None
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise SupabaseAPIError(
+                "Supabase returned a non-JSON response.",
+                status_code=response.status_code,
+            ) from exc
+
+    async def _request(
+        self,
+        method: str,
+        table: str,
+        *,
+        params: dict[str, str] | None = None,
+        json_body: Any = None,
+        prefer: str | None = None,
+    ) -> Any:
+        """Make one PostgREST request (no retries) and return parsed JSON."""
+        response = await self._send_request(
+            method, table, params=params, json_body=json_body, prefer=prefer
+        )
+        return self._response_json(response)
 
     def _build_error(
         self, table: str, response: httpx.Response, *, elapsed_ms: float
@@ -196,6 +220,30 @@ class SupabaseService:
         rows = await self._request("GET", table, params=params)
         return rows or []
 
+    async def _select_with_total(
+        self, table: str, params: dict[str, str]
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Select rows and the filter-wide total via PostgREST count=exact.
+
+        The total (all rows matching the filters, before limit/offset) is
+        read from the Content-Range header, e.g. ``0-24/137``. Falls back
+        to ``offset + len(rows)`` when the header is unavailable.
+        """
+        response = await self._send_request("GET", table, params=params, prefer="count=exact")
+        rows = self._response_json(response) or []
+        total: int | None = None
+        content_range = response.headers.get("content-range", "")
+        if "/" in content_range:
+            tail = content_range.rsplit("/", 1)[-1].strip()
+            try:
+                total = int(tail)
+            except ValueError:
+                total = None
+        if total is None:
+            offset = int(params.get("offset") or 0)
+            total = offset + len(rows)
+        return rows, total
+
     async def _select_one(self, table: str, params: dict[str, str]) -> dict[str, Any] | None:
         merged = {**params, "limit": "1"}
         rows = await self._select(table, merged)
@@ -241,7 +289,17 @@ class SupabaseService:
         row = await self._select_one("opportunities", {"source_url": f"eq.{source_url}"})
         return OpportunityResponse.model_validate(row) if row else None
 
-    async def list_opportunities(
+    async def get_opportunity_by_title(self, title: str) -> OpportunityResponse | None:
+        """Return a stored opportunity with this exact title, if any.
+
+        Aggregator pages often repost the same scholarship under different
+        URLs; exact-title dedupe prevents saving the same opportunity twice.
+        """
+        value = f'eq."{title}"' if any(c in title for c in ',()"') else f"eq.{title}"
+        row = await self._select_one("opportunities", {"title": value})
+        return OpportunityResponse.model_validate(row) if row else None
+
+    async def list_opportunities_page(
         self,
         *,
         opportunity_type: str | None = None,
@@ -251,7 +309,8 @@ class SupabaseService:
         q: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> list[OpportunityResponse]:
+    ) -> tuple[list[OpportunityResponse], int]:
+        """Return one page of opportunities plus the filter-wide total."""
         params: dict[str, str] = {
             "select": "*",
             "order": "application_deadline.asc.nullslast,created_at.desc",
@@ -270,8 +329,30 @@ class SupabaseService:
             term = _sanitize_search(q)
             if term:
                 params["or"] = f"(title.ilike.%{term}%,organization.ilike.%{term}%)"
-        rows = await self._select("opportunities", params)
-        return [OpportunityResponse.model_validate(row) for row in rows]
+        rows, total = await self._select_with_total("opportunities", params)
+        return [OpportunityResponse.model_validate(row) for row in rows], total
+
+    async def list_opportunities(
+        self,
+        *,
+        opportunity_type: str | None = None,
+        country: str | None = None,
+        funding_type: str | None = None,
+        status: str | None = None,
+        q: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[OpportunityResponse]:
+        items, _total = await self.list_opportunities_page(
+            opportunity_type=opportunity_type,
+            country=country,
+            funding_type=funding_type,
+            status=status,
+            q=q,
+            limit=limit,
+            offset=offset,
+        )
+        return items
 
     # -- matches ---------------------------------------------------------------
     async def list_matches_for_student(self, student_id: UUID) -> list[MatchResponse]:

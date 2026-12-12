@@ -1,4 +1,4 @@
-"""Schemas for Olostep Search, OpenAI extraction, and the discovery pipeline.
+"""Schemas for Olostep Search, Groq extraction, and the discovery pipeline.
 
 Search request/response fields mirror the official OpenAPI specification for
 ``POST /v1/searches`` (https://docs.olostep.com/api-reference/searches/create).
@@ -62,7 +62,7 @@ class SearchResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# OpenAI structured extraction output
+# Groq structured extraction output
 # ---------------------------------------------------------------------------
 class ExtractedOpportunity(BaseModel):
     """Opportunity facts extracted from one page. Unknown stays ``None``.
@@ -135,8 +135,14 @@ class DiscoveryRunRequest(BaseModel):
 
     student_id: UUID | None = None
     queries: list[str] | None = None
-    max_results_per_query: int = Field(default=10, ge=1, le=25)
-    max_scrapes: int = Field(default=5, ge=1, le=25)
+    max_results_per_query: int = Field(default=15, ge=1, le=25)
+    # Hard cap on pages scraped per run (credit safety). Failures count
+    # toward this cap but not toward ``target_saved``.
+    max_scrapes: int = Field(default=25, ge=1, le=100)
+    # Stop once this many opportunities have been saved; the run keeps
+    # scanning further candidates while failures occur instead of
+    # stopping after a fixed number of attempts.
+    target_saved: int = Field(default=10, ge=1, le=50)
     include_domains: list[str] | None = None
 
     @field_validator("queries", mode="after")

@@ -4,8 +4,8 @@ import type {
   HealthStatus,
   Match,
   MatchingRunResponse,
-  Opportunity,
   OpportunityFilters,
+  OpportunityListResponse,
   SavedOpportunity,
   Student,
   StudentPayload,
@@ -112,7 +112,7 @@ export const api = {
   },
 
   listOpportunities(filters: OpportunityFilters = {}) {
-    return request<Opportunity[]>(`/opportunities${queryString({ ...filters })}`)
+    return request<OpportunityListResponse>(`/opportunities${queryString({ ...filters })}`)
   },
 
   getMatches(studentId: string) {
@@ -168,6 +168,7 @@ export const api = {
     queries?: string[]
     max_results_per_query?: number
     max_scrapes?: number
+    target_saved?: number
   }) {
     return request<DiscoveryRunResponse>('/discovery/run', {
       method: 'POST',

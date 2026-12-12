@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { deadlineLabel, errorText, formatDate, titleCase } from '../lib/format'
+import { SCAN_DEPTHS } from '../types'
 import type {
   AgentLog,
   HealthStatus,
   Match,
   Opportunity,
   PageKey,
+  ScanDepthKey,
   Student,
 } from '../types'
 import OpportunityCard from '../components/OpportunityCard'
@@ -56,6 +58,7 @@ export default function DashboardPage({
   const [error, setError] = useState<string | null>(null)
   const [discoveryBusy, setDiscoveryBusy] = useState(false)
   const [discoveryMessage, setDiscoveryMessage] = useState<string | null>(null)
+  const [scanDepth, setScanDepth] = useState<ScanDepthKey>('standard')
 
   const studentId = student?.id ?? null
 
@@ -72,7 +75,7 @@ export default function DashboardPage({
     const failures: string[] = []
     const [opportunitiesResult, logsResult, healthResult, matchesResult] = results
     if (opportunitiesResult.status === 'fulfilled') {
-      setOpportunities(opportunitiesResult.value)
+      setOpportunities(opportunitiesResult.value.items)
     } else {
       failures.push(errorText(opportunitiesResult.reason))
       setOpportunities([])
@@ -132,7 +135,13 @@ export default function DashboardPage({
     setDiscoveryBusy(true)
     setDiscoveryMessage(null)
     try {
-      const result = await api.runDiscovery({ student_id: student.id, max_scrapes: 3 })
+      const depth = SCAN_DEPTHS[scanDepth]
+      const result = await api.runDiscovery({
+        student_id: student.id,
+        max_results_per_query: depth.max_results_per_query,
+        max_scrapes: depth.max_scrapes,
+        target_saved: depth.target_saved,
+      })
       setDiscoveryMessage(
         `${titleCase(result.status)}: ${result.opportunities_saved} saved, ` +
           `${result.duplicates_skipped} duplicates skipped, ${result.failures} failures.`,
@@ -286,14 +295,31 @@ export default function DashboardPage({
               extraction, validation, and storage through the backend.
             </p>
             {student ? (
-              <button
-                type="button"
-                disabled={discoveryBusy}
-                onClick={() => void runDiscovery()}
-                className="mt-4 w-full rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-wait disabled:opacity-60"
-              >
-                {discoveryBusy ? 'Discovery running…' : 'Run discovery for my profile'}
-              </button>
+              <>
+                <label className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Scan depth
+                  <select
+                    value={scanDepth}
+                    disabled={discoveryBusy}
+                    onChange={(event) => setScanDepth(event.target.value as ScanDepthKey)}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                  >
+                    {(Object.keys(SCAN_DEPTHS) as ScanDepthKey[]).map((key) => (
+                      <option key={key} value={key}>
+                        {SCAN_DEPTHS[key].label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={discoveryBusy}
+                  onClick={() => void runDiscovery()}
+                  className="mt-4 w-full rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {discoveryBusy ? 'Discovery running…' : 'Run discovery for my profile'}
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -311,7 +337,7 @@ export default function DashboardPage({
             <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-slate-500">
               <span className="rounded-lg bg-slate-50 px-2 py-2">Olostep Search</span>
               <span className="rounded-lg bg-slate-50 px-2 py-2">Olostep Scrape</span>
-              <span className="rounded-lg bg-slate-50 px-2 py-2">OpenAI Extract</span>
+              <span className="rounded-lg bg-slate-50 px-2 py-2">Groq Extract</span>
             </div>
           </section>
 
@@ -400,11 +426,17 @@ export default function DashboardPage({
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-slate-500">OpenAI configured</dt>
+                <dt className="text-slate-500">Groq configured</dt>
                 <dd className="font-semibold text-slate-800">
-                  {health?.openai_configured ? 'Yes' : 'Deferred'}
+                  {health?.groq_configured || health?.llm_configured ? 'Yes' : 'No'}
                 </dd>
               </div>
+              {health?.llm_model ? (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-500">Extraction model</dt>
+                  <dd className="font-semibold text-slate-800">{health.llm_model}</dd>
+                </div>
+              ) : null}
             </dl>
           </section>
         </div>

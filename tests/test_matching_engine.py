@@ -148,6 +148,9 @@ class FakeSupabaseForMatching:
     async def list_opportunities(self, **kwargs):
         return self.opportunities
 
+    async def list_opportunities_page(self, *, limit=100, offset=0, **kwargs):
+        return self.opportunities[offset : offset + limit], len(self.opportunities)
+
     async def upsert_match(self, **kwargs):
         self.upserts.append(kwargs)
         match = MatchResponse.model_validate(
@@ -193,3 +196,16 @@ def test_matching_service_generates_and_recommends_only_eligible():
     recommendations = asyncio.run(service.get_recommendations(STUDENT_ID))
     assert len(recommendations) == 1
     assert recommendations[0].opportunity_id == eligible_opp.id
+
+
+def test_matching_service_limit_caps_evaluated_opportunities():
+    opps = [
+        make_opportunity(title=f"Scholarship {i}", source_url=f"https://example.com/s{i}")
+        for i in range(3)
+    ]
+    fake = FakeSupabaseForMatching(make_student(), opps)
+    service = MatchingService(fake)  # type: ignore[arg-type]
+
+    summary = asyncio.run(service.generate_matches(STUDENT_ID, MatchingRunRequest(limit=2)))
+
+    assert summary.opportunities_evaluated == 2

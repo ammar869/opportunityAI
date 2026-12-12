@@ -122,6 +122,13 @@ class StubSupabaseService:
         self.last_list_kwargs = kwargs
         return [sample_opportunity()] if self.opportunity else []
 
+    async def list_opportunities_page(self, **kwargs):
+        self.last_list_kwargs = kwargs
+        items = [sample_opportunity()] if self.opportunity else []
+        offset = kwargs.get("offset", 0)
+        limit = kwargs.get("limit", 100)
+        return items[offset : offset + limit], len(items)
+
     async def list_matches_for_student(self, student_id):
         return []
 
@@ -218,6 +225,10 @@ def test_health_reports_supabase_and_openai_presence_as_booleans():
         body = client.get("/health").json()
     assert isinstance(body["supabase_configured"], bool)
     assert isinstance(body["openai_configured"], bool)
+    assert isinstance(body["groq_configured"], bool)
+    assert isinstance(body["llm_configured"], bool)
+    assert body["llm_provider"] in {"groq", "openrouter", "openai"}
+    assert isinstance(body["llm_model"], str)
 
 
 def test_cors_allows_localhost_frontend_origin():
@@ -249,10 +260,28 @@ def test_list_opportunities_passes_filters_and_never_requires_eligibility():
             "/opportunities", params={"opportunity_type": "scholarship", "q": "Germany"}
         )
     assert response.status_code == 200
-    assert response.json()[0]["title"] == "Fully Funded Scholarship in Germany"
+    body = response.json()
+    assert body["items"][0]["title"] == "Fully Funded Scholarship in Germany"
+    assert body["total"] == 1
+    assert body["limit"] == 100
+    assert body["offset"] == 0
     assert stub.last_list_kwargs is not None
     assert stub.last_list_kwargs["opportunity_type"] == "scholarship"
     assert stub.last_list_kwargs["q"] == "Germany"
+
+
+def test_list_opportunities_pagination_total_ignores_limit_offset():
+    stub = StubSupabaseService(opportunity=sample_opportunity())
+    with make_supabase_client(stub) as client:
+        first = client.get("/opportunities", params={"limit": 1, "offset": 0})
+        second = client.get("/opportunities", params={"limit": 1, "offset": 1})
+    assert first.status_code == 200
+    assert len(first.json()["items"]) == 1
+    assert first.json()["total"] == 1
+    assert second.status_code == 200
+    assert second.json()["items"] == []
+    assert second.json()["total"] == 1
+    assert second.json()["offset"] == 1
 
 
 def test_saved_opportunity_create_and_delete():

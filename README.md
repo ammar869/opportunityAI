@@ -4,9 +4,8 @@ AI-powered opportunity discovery and matching for students. FastAPI backend
 that scrapes URLs through the [Olostep API](https://docs.olostep.com)
 (`POST /v1/scrapes`) and stores students/opportunities/matches/logs in
 Supabase PostgreSQL. See `IMPLEMENTATION_PLAN.md` for the phased roadmap
-(Phases 1, 2, 4, and 5 code are complete; Phase 3 live persistence awaits
-the owner's deferred Supabase schema run and OpenAI key; Supabase
-login/signup is deferred, no auth yet).
+(all phases complete; Supabase schema run by the owner and Groq extraction
+configured; Supabase login/signup is deferred, no auth yet).
 
 ## Architecture
 
@@ -21,7 +20,7 @@ app/
 └── services/
     ├── olostep_service.py      OlostepService: scrape + search, timeouts, errors
     ├── supabase_service.py     SupabaseService: PostgREST via httpx (no retries)
-    ├── extraction_service.py   OpenAI structured extraction (Phase 3)
+    ├── extraction_service.py   Groq structured extraction (Phase 3)
     ├── validation_service.py   Evidence/business validation + URL dedupe (Phase 3)
     ├── discovery_service.py    Pipeline: search→scrape→extract→validate→save (Phase 3)
     ├── eligibility_service.py  Deterministic eligibility checks (Phase 4)
@@ -73,7 +72,7 @@ uv sync
 # Windows (PowerShell):  Copy-Item .env.example .env
 # macOS/Linux:           cp .env.example .env
 # then edit .env and set OLOSTEP_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY
-# (and OPENAI_API_KEY from Phase 3). Never commit .env, never put keys in frontend/.
+# (and GROQ_API_KEY from Phase 3). Never commit .env, never put keys in frontend/.
 ```
 
 ### Supabase tables (one-time)
@@ -103,11 +102,11 @@ curl http://127.0.0.1:8000/scrapes -X POST -H "Content-Type: application/json" \
 | --- | --- |
 | `POST /students` · `GET /students/by-email?email=` · `GET/PATCH /students/{id}` | Student profile create/read/update |
 | `POST /opportunities` · `GET /opportunities/{id}` | Create/read one opportunity |
-| `GET /opportunities?type=&country=&funding_type=&status=&q=&limit=&offset=` | List **all** opportunities with filters (never eligibility-filtered) |
+| `GET /opportunities?opportunity_type=&country=&funding_type=&status=&q=&limit=&offset=` | List **all** opportunities with filters (never eligibility-filtered) as `{items,total,limit,offset}`; page with limit/offset until all `total` are shown (Explore page does this automatically) |
 | `GET /students/{id}/matches` | Stored matches for a student (+ nested opportunity) |
 | `POST /saved-opportunities` · `GET /students/{id}/saved-opportunities` · `DELETE /saved-opportunities/{id}` | Bookmarks |
 | `POST /agent-logs` · `GET /agent-logs?student_id=&limit=` | Agent activity log |
-| `POST /discovery/run` | Phase 3 pipeline: `{queries:[...]}` or `{student_id}` (+ limits) → search → dedupe → scrape → OpenAI extract → validate evidence → save + agent logs; per-URL failures isolated. Fails fast (500) before spending credits if `OPENAI_API_KEY` is missing |
+| `POST /discovery/run` | Phase 3 deep-scan pipeline: `{queries:[...]}` or `{student_id}` (+ `max_results_per_query`, `max_scrapes`, `target_saved`) → search → dedupe → rank official-first → scrape → Groq extract → validate evidence → save + agent logs; keeps scanning while failures occur until `target_saved` is reached or `max_scrapes` is exhausted. Fails fast (500) before spending credits if `GROQ_API_KEY` is missing |
 | `POST /students/{id}/matches/generate` | Phase 4: evaluate eligibility + relevance for stored opportunities, upsert `matches` |
 | `GET /students/{id}/recommendations?limit=` | Phase 4: eligible matches ranked by relevance |
 
@@ -128,11 +127,11 @@ Swagger UI: `http://127.0.0.1:8000/docs`.
    by email/ID. This MVP has no login yet; the student ID is kept only in
    browser local storage.
 3. Open **Dashboard** or **AI Recommendations** and run discovery/matching.
-   With database tables created and an OpenAI key configured later, the
-   backend performs Olostep Search → dedupe → Olostep Scrape → OpenAI
+   With database tables created and a Groq key configured, the
+   backend performs Olostep Search → dedupe → Olostep Scrape → Groq
    extraction → evidence validation → Supabase save → deterministic
-   matching. Until those owner-deferred steps are done, the UI honestly
-   displays the backend's schema/config error instead of fabricated data.
+   matching. If setup is incomplete, the UI honestly displays the
+   backend's schema/config error instead of fabricated data.
 4. Open **Agent Activity** to show the real recorded pipeline events.
 5. Open **AI Recommendations** to generate/view eligible ranked matches,
    **Explore All** to browse every stored opportunity with filters, and
@@ -168,8 +167,10 @@ cd frontend && npm run lint && npm run build
 | `SUPABASE_URL` | *(required for DB endpoints)* | Supabase project URL (server-side) |
 | `SUPABASE_ANON_KEY` | *(required for DB endpoints)* | Supabase anon key (server-side only here) |
 | `SUPABASE_SERVICE_ROLE_KEY` | *(optional, preferred)* | Bypasses RLS; server-side only, never expose |
-| `OPENAI_API_KEY` | *(required from Phase 3)* | OpenAI key for extraction (server-side only) |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Structured-outputs extraction model |
+| `GROQ_API_KEY` | *(required from Phase 3)* | Groq key for extraction (`gsk_...`); OpenRouter `sk-or-v1-...` keys also work — endpoint auto-detected (server-side only) |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` (Groq) / `nvidia/nemotron-3.5-super-vl:free` (OpenRouter free tier) | Extraction model |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible base URL override |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | — | Legacy fallback, used only when `GROQ_API_KEY` is unset |
 | `CORS_ALLOW_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174` | Comma-separated browser origins |
 | `VITE_API_URL` (frontend) | `http://127.0.0.1:8000` | Public FastAPI base URL only — never put secrets in Vite env vars |
 
