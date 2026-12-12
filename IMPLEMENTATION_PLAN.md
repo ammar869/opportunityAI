@@ -30,7 +30,7 @@ Supabase service-role key stay backend-only.
 | 2 | Database and Backend | Completed |
 | 3 | AI Agent and Opportunity Discovery | In Progress |
 | 4 | Eligibility and Matching Engine | Completed |
-| 5 | Frontend and Backend Integration | Pending |
+| 5 | Frontend and Backend Integration | In Progress |
 | 6 | Testing and Finalization | Pending |
 
 Status values: Pending · In Progress · Completed. This file is updated
@@ -172,7 +172,11 @@ call). Full save run awaits `OPENAI_API_KEY` + `schema.sql` run (above).
 Uncertain verdicts, and recommendations rank eligible items highest.
 
 
-## Phase 5: Frontend and Backend Integration — Pending
+## Phase 5: Frontend and Backend Integration — InProgress (started 2026-12-12)
+
+Owner direction: OpenAI key and Supabase implementation/auth are deferred;
+Phase 5 proceeds against the FastAPI APIs only, with honest backend
+configuration/database errors surfaced in the UI.
 
 - Build the six pages: Dashboard, My Profile, Explore All Opportunities,
   AI Recommendations, Saved Opportunities, Agent Activity
