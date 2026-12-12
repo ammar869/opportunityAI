@@ -1,20 +1,28 @@
-# Olostep Integration
+# OpportunityAI
 
-FastAPI backend that scrapes URLs through the
-[Olostep API](https://docs.olostep.com) (`POST /v1/scrapes`) and returns
-normalized content (markdown / HTML / text, page metadata, credits used).
+AI-powered opportunity discovery and matching for students. FastAPI backend
+that scrapes URLs through the [Olostep API](https://docs.olostep.com)
+(`POST /v1/scrapes`) and stores students/opportunities/matches/logs in
+Supabase PostgreSQL. See `IMPLEMENTATION_PLAN.md` for the phased roadmap
+(Phase 1 Project Setup ✅, Phase 2 Database & Backend ✅ — Supabase
+login/signup deferred, no auth yet).
 
 ## Architecture
 
 ```text
 app/
-├── main.py                     FastAPI app: GET /health, POST /scrapes
+├── main.py                     FastAPI app: /health, /scrapes, Phase 2 CRUD endpoints, CORS
 ├── core/
-│   └── config.py               Settings (env/.env), API-key validation
+│   └── config.py               Settings (env/.env), API-key validation, CORS origins
 ├── schemas/
-│   └── olostep.py              ScrapeRequest / ScrapeResponse (OpenAPI-faithful)
+│   ├── olostep.py              ScrapeRequest / ScrapeResponse (OpenAPI-faithful)
+│   └── opportunity.py          Student / Opportunity / Match / Saved / AgentLog schemas
 └── services/
-    └── olostep_service.py      OlostepService: httpx client, timeouts, errors
+    ├── olostep_service.py      OlostepService: httpx client, timeouts, errors
+    └── supabase_service.py     SupabaseService: PostgREST via httpx (no retries)
+frontend/                       React + Vite + Tailwind (react-ts template)
+supabase/
+└── schema.sql                  Tables for Supabase SQL Editor — run once
 scripts/
 └── verify_scrape.py            CLI: one real scrape with a readable summary
 tests/                          Offline pytest suite (httpx.MockTransport)
@@ -54,8 +62,18 @@ Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 uv sync
 # Windows (PowerShell):  Copy-Item .env.example .env
 # macOS/Linux:           cp .env.example .env
-# then edit .env and set OLOSTEP_API_KEY=<your key>   (never commit .env)
+# then edit .env and set OLOSTEP_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY
+# (and OPENAI_API_KEY from Phase 3). Never commit .env, never put keys in frontend/.
 ```
+
+### Supabase tables (one-time)
+
+Supabase Dashboard → SQL Editor → paste all of `supabase/schema.sql` → Run.
+Until this is done, database endpoints return a clear 502 pointing at the
+SQL file (credentials are otherwise already accepted). The schema enables
+RLS with permissive pre-auth `anon` policies — tighten to per-user policies
+when login/signup is implemented; a server-side service-role key bypasses
+RLS and is preferred when set.
 
 ## Run
 
@@ -65,7 +83,22 @@ uv run python -m app.main                       # http://127.0.0.1:8000
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/scrapes -X POST -H "Content-Type: application/json" \
   -d '{"url_to_scrape":"https://example.com","formats":["markdown","html"]}'
+# Frontend (separate terminal): cd frontend && npm run dev  → http://localhost:5173
+# If Vite picks another port (e.g. 5174), add it to CORS_ALLOW_ORIGINS in .env.
 ```
+
+## Phase 2 API endpoints (no auth yet)
+
+| Method & path | Purpose |
+| --- | --- |
+| `POST /students` · `GET /students/by-email?email=` · `GET/PATCH /students/{id}` | Student profile create/read/update |
+| `POST /opportunities` · `GET /opportunities/{id}` | Create/read one opportunity |
+| `GET /opportunities?type=&country=&funding_type=&status=&q=&limit=&offset=` | List **all** opportunities with filters (never eligibility-filtered) |
+| `GET /students/{id}/matches` | Stored matches for a student (+ nested opportunity) |
+| `POST /saved-opportunities` · `GET /students/{id}/saved-opportunities` · `DELETE /saved-opportunities/{id}` | Bookmarks |
+| `POST /agent-logs` · `GET /agent-logs?student_id=&limit=` | Agent activity log |
+
+Swagger UI: `http://127.0.0.1:8000/docs`.
 
 ## Verify with one real scrape
 
@@ -93,6 +126,11 @@ uv run ruff format --check .
 | `OLOSTEP_BASE_URL` | `https://api.olostep.com/v1` | API base URL |
 | `OLOSTEP_CONNECT_TIMEOUT_SECONDS` | `10` | Connect/write/pool timeout |
 | `OLOSTEP_READ_TIMEOUT_SECONDS` | `90` | Read timeout per scrape |
+| `SUPABASE_URL` | *(required for DB endpoints)* | Supabase project URL (server-side) |
+| `SUPABASE_ANON_KEY` | *(required for DB endpoints)* | Supabase anon key (server-side only here) |
+| `SUPABASE_SERVICE_ROLE_KEY` | *(optional, preferred)* | Bypasses RLS; server-side only, never expose |
+| `OPENAI_API_KEY` | *(Phase 3)* | OpenAI key for extraction (server-side only) |
+| `CORS_ALLOW_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated browser origins |
 
 ## Future Olostep capabilities
 
@@ -100,4 +138,3 @@ Searches, answers, batches, crawls, maps, retrieve, files, and schedules
 are **not** implemented yet. Add them as new methods/resources in
 `olostep_service.py` following the official API reference for each — do not
 invent endpoint shapes.
-# opportunityAI

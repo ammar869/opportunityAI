@@ -26,8 +26,8 @@ Supabase service-role key stay backend-only.
 
 | Phase | Name | Status |
 |---|---|---|
-| 1 | Project Setup | In Progress |
-| 2 | Database and Backend | Pending |
+| 1 | Project Setup | Completed |
+| 2 | Database and Backend | Completed |
 | 3 | AI Agent and Opportunity Discovery | Pending |
 | 4 | Eligibility and Matching Engine | Pending |
 | 5 | Frontend and Backend Integration | Pending |
@@ -38,7 +38,7 @@ after every phase; work stops after each phase for approval.
 
 ---
 
-## Phase 1: Project Setup — In Progress
+## Phase 1: Project Setup — Completed (2026-12-12)
 
 - [x] Create project folder structure (backend: `app/core`, `app/schemas`,
       `app/services`, `scripts/`, `tests/`; frontend: `frontend/`)
@@ -49,23 +49,37 @@ after every phase; work stops after each phase for approval.
       git-ignored; Olostep + Supabase keys present in local `.env`)
 - [x] Initial backend pieces proven: Olostep scrape client + offline tests;
       backend smoke-tested (`/health`, `/scrapes`)
-- [ ] Set up Tailwind CSS in the frontend
-- [ ] Verify both applications run together (frontend dev server + backend)
+- [x] Set up Tailwind CSS in the frontend (Tailwind v4 via
+      `@tailwindcss/vite`; `npm run build` verified)
+- [x] Verify both applications run together (frontend dev server responded
+      at `http://localhost:5174/` — owner's already-running instance —
+      and backend at `http://127.0.0.1:8000/`; on a free port Vite uses
+      5173)
+- [x] Live Olostep scrape verified with real key:
+      `uv run python scripts/verify_scrape.py https://example.com` →
+      HTTP 200, markdown/html/text returned (1 credit per run)
 
 **Exit criteria:** `uv run python -m app.main` serves the backend and
 `npm run dev` serves the frontend; both URLs verified live (no assumed URLs).
 
-## Phase 2: Database and Backend — Pending
+## Phase 2: Database and Backend — Completed (2026-12-12)
 
-- Set up Supabase (owner's project URL/anon key already in `.env`);
-  **no login/signup yet** (deferred by owner)
-- Create required database tables (`students`, `opportunities`, `matches`,
-  `saved_opportunities`, `agent_logs`) via `supabase/schema.sql`
-- Configure database connection (`SupabaseService`, PostgREST via httpx,
-  server-side keys only)
-- Implement backend API endpoints (students, opportunities, matches,
-  saved opportunities, agent logs) + CORS for the frontend origin
-- Implement Pydantic schemas and validation
+- [x] Set up Supabase (owner's project URL/anon key already in `.env`);
+      **no login/signup yet** (deferred by owner)
+- [x] Database schema written to `supabase/schema.sql`
+      (`students`, `opportunities`, `matches`, `saved_opportunities`,
+      `agent_logs` + indexes/triggers/permissive pre-auth RLS policies)
+- [ ] **Pending owner step:** run `supabase/schema.sql` in the Supabase
+      SQL Editor. Until then the API returns a clear 502 directing to the
+      SQL file (verified live; credentials themselves are accepted by
+      PostgREST — the error is table-not-found, not auth)
+- [x] Configure database connection (`SupabaseService`, PostgREST via httpx,
+      server-side keys only; service-role key supported when provided)
+- [x] Implement backend API endpoints (students CRUD-by-email/id +
+      PATCH profile, opportunities create/list-with-filters/get, student
+      matches, saved opportunities create/list/delete, agent logs
+      create/list) + CORS for the frontend origin
+- [x] Implement Pydantic schemas and validation (`app/schemas/opportunity.py`)
 
 **Exit criteria:** endpoints exercised against the real Supabase database
 (or, if tables are not yet created, a clear tested error path plus the SQL
@@ -144,7 +158,16 @@ Uncertain verdicts, and recommendations rank eligible items highest.
 
 ## Verified URLs
 
-- Backend: `http://127.0.0.1:8000` — verified running in earlier smoke
-  test; Swagger UI at `http://127.0.0.1:8000/docs` (FastAPI built-in).
-  Re-verified each phase before reporting.
-- Frontend: not yet verified (pending Tailwind setup + dev-server run).
+- Backend: `http://127.0.0.1:8000` — re-verified 2026-12-12 with Phase 2
+  code: `/health` → `{"status":"ok","olostep_api_key_configured":true,
+  "supabase_configured":true,"openai_configured":false}`; Swagger UI
+  `http://127.0.0.1:8000/docs` → HTTP 200. Started via
+  `uv run uvicorn app.main:app --port 8000`.
+- Frontend: owner's Vite dev server verified responding at
+  `http://localhost:5174/` (HTTP 200) on 2026-12-12; standard port when
+  5173 is free is `http://localhost:5173/`. Left running by owner (not
+  started/managed by the agent — duplicate-start correctly refused by
+  Vite's command lock). If the frontend runs on 5174, add it to
+  `CORS_ALLOW_ORIGINS` in `.env`.
+- Supabase: project URL + anon key in `.env` accepted by PostgREST;
+  tables pending owner's run of `supabase/schema.sql`.

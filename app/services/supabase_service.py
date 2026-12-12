@@ -118,9 +118,7 @@ class SupabaseService:
                 headers=headers,
             )
         except httpx.TimeoutException as exc:
-            raise SupabaseAPIError(
-                "Supabase request timed out.", code="timeout"
-            ) from exc
+            raise SupabaseAPIError("Supabase request timed out.", code="timeout") from exc
         except httpx.HTTPError as exc:
             raise SupabaseAPIError(
                 "Could not reach Supabase. Check SUPABASE_URL and network connectivity.",
@@ -139,7 +137,9 @@ class SupabaseService:
                 ) from exc
         raise self._build_error(table, response, elapsed_ms=(time.monotonic() - started) * 1000)
 
-    def _build_error(self, table: str, response: httpx.Response, *, elapsed_ms: float) -> SupabaseError:
+    def _build_error(
+        self, table: str, response: httpx.Response, *, elapsed_ms: float
+    ) -> SupabaseError:
         code: str | None = None
         message: str | None = None
         try:
@@ -185,9 +185,7 @@ class SupabaseService:
 
     # -- low-level helpers ---------------------------------------------------
     async def _insert(self, table: str, payload: dict[str, Any]) -> dict[str, Any]:
-        rows = await self._request(
-            "POST", table, json_body=payload, prefer="return=representation"
-        )
+        rows = await self._request("POST", table, json_body=payload, prefer="return=representation")
         if not rows:
             raise SupabaseAPIError("Supabase insert returned no row.", code="empty_response")
         return rows[0]
@@ -198,9 +196,7 @@ class SupabaseService:
         rows = await self._request("GET", table, params=params)
         return rows or []
 
-    async def _select_one(
-        self, table: str, params: dict[str, str]
-    ) -> dict[str, Any] | None:
+    async def _select_one(self, table: str, params: dict[str, str]) -> dict[str, Any] | None:
         merged = {**params, "limit": "1"}
         rows = await self._select(table, merged)
         return rows[0] if rows else None
@@ -218,9 +214,7 @@ class SupabaseService:
         row = await self._select_one("students", {"email": f"eq.{email}"})
         return StudentResponse.model_validate(row) if row else None
 
-    async def update_student(
-        self, student_id: UUID, data: StudentUpdate
-    ) -> StudentResponse | None:
+    async def update_student(self, student_id: UUID, data: StudentUpdate) -> StudentResponse | None:
         payload = data.model_dump(exclude_unset=True, mode="json")
         if not payload:
             return await self.get_student(student_id)
@@ -275,9 +269,7 @@ class SupabaseService:
         return [OpportunityResponse.model_validate(row) for row in rows]
 
     # -- matches ---------------------------------------------------------------
-    async def list_matches_for_student(
-        self, student_id: UUID
-    ) -> list[MatchResponse]:
+    async def list_matches_for_student(self, student_id: UUID) -> list[MatchResponse]:
         rows = await self._select(
             "matches",
             {
@@ -295,16 +287,12 @@ class SupabaseService:
 
     # -- saved opportunities -----------------------------------------------------
     async def create_saved(self, data: SavedOpportunityCreate) -> SavedOpportunityResponse:
-        row = await self._insert(
-            "saved_opportunities", data.model_dump(mode="json")
-        )
+        row = await self._insert("saved_opportunities", data.model_dump(mode="json"))
         saved = SavedOpportunityResponse.model_validate(row)
         saved.opportunity = await self.get_opportunity(saved.opportunity_id)
         return saved
 
-    async def list_saved_for_student(
-        self, student_id: UUID
-    ) -> list[SavedOpportunityResponse]:
+    async def list_saved_for_student(self, student_id: UUID) -> list[SavedOpportunityResponse]:
         rows = await self._select(
             "saved_opportunities",
             {

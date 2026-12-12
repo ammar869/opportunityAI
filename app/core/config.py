@@ -100,10 +100,7 @@ class Settings(BaseSettings):
     @property
     def supabase_configured(self) -> bool:
         """Return True when Supabase URL and a usable API key are configured."""
-        return (
-            self.supabase_url is not None
-            and self._raw_supabase_key() is not None
-        )
+        return self.supabase_url is not None and self._raw_supabase_key() is not None
 
     @property
     def openai_configured(self) -> bool:

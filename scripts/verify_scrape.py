@@ -59,6 +59,10 @@ async def run(url: str, formats: list[str], preview_chars: int) -> int:
 
 
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+    except (AttributeError, ValueError):
+        pass
     parser = argparse.ArgumentParser(description="Verify a real Olostep scrape.")
     parser.add_argument("url", nargs="?", default="https://example.com")
     parser.add_argument(

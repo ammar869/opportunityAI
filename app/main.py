@@ -13,7 +13,7 @@ stay server-side.
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -89,10 +89,10 @@ def get_supabase_service(request: Request) -> SupabaseService:
 
 @app.exception_handler(ConfigurationError)
 async def configuration_error_handler(request: Request, exc: ConfigurationError) -> JSONResponse:
-    logger.error("olostep_configuration_error path=%s", request.url.path)
+    logger.error("configuration_error path=%s", request.url.path)
     return JSONResponse(
         status_code=500,
-        content={"detail": "Server configuration error: OLOSTEP_API_KEY is not configured."},
+        content={"detail": f"Server configuration error: {exc}"},
     )
 
 
@@ -130,12 +130,31 @@ async def olostep_error_handler(request: Request, exc: OlostepError) -> JSONResp
     return JSONResponse(status_code=502, content={"detail": "Olostep API request failed."})
 
 
+@app.exception_handler(SupabaseConflictError)
+async def supabase_conflict_handler(request: Request, exc: SupabaseConflictError) -> JSONResponse:
+    logger.warning("supabase_conflict status=%s code=%s", exc.status_code, exc.code)
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(SupabaseError)
+async def supabase_error_handler(request: Request, exc: SupabaseError) -> JSONResponse:
+    logger.warning(
+        "supabase_request_failed error_type=%s status=%s code=%s",
+        type(exc).__name__,
+        exc.status_code,
+        exc.code,
+    )
+    return JSONResponse(status_code=502, content={"detail": str(exc)})
+
+
 @app.get("/health")
 async def health(request: Request) -> dict[str, object]:
     settings: Settings = request.app.state.settings
     return {
         "status": "ok",
         "olostep_api_key_configured": settings.api_key_configured,
+        "supabase_configured": settings.supabase_configured,
+        "openai_configured": settings.openai_configured,
     }
 
 
@@ -146,6 +165,145 @@ async def create_scrape(
 ) -> ScrapeResponse:
     """Scrape ``payload.url_to_scrape`` and return the extracted content."""
     return await service.create_scrape(payload)
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 endpoints (no auth yet — login/signup deferred)
+# ---------------------------------------------------------------------------
+SupabaseDep = Annotated[SupabaseService, Depends(get_supabase_service)]
+
+
+async def _require_student(service: SupabaseService, student_id: UUID) -> StudentResponse:
+    student = await service.get_student(student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found.")
+    return student
+
+
+async def _require_opportunity(
+    service: SupabaseService, opportunity_id: UUID
+) -> OpportunityResponse:
+    opportunity = await service.get_opportunity(opportunity_id)
+    if opportunity is None:
+        raise HTTPException(status_code=404, detail="Opportunity not found.")
+    return opportunity
+
+
+@app.post("/students", response_model=StudentResponse, status_code=201)
+async def create_student(payload: StudentCreate, service: SupabaseDep) -> StudentResponse:
+    return await service.create_student(payload)
+
+
+@app.get("/students/by-email", response_model=StudentResponse)
+async def get_student_by_email(email: str, service: SupabaseDep) -> StudentResponse:
+    student = await service.get_student_by_email(email.strip().lower())
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found.")
+    return student
+
+
+@app.get("/students/{student_id}", response_model=StudentResponse)
+async def get_student(student_id: UUID, service: SupabaseDep) -> StudentResponse:
+    return await _require_student(service, student_id)
+
+
+@app.patch("/students/{student_id}", response_model=StudentResponse)
+async def update_student(
+    student_id: UUID, payload: StudentUpdate, service: SupabaseDep
+) -> StudentResponse:
+    await _require_student(service, student_id)
+    updated = await service.update_student(student_id, payload)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Student not found.")
+    return updated
+
+
+@app.post("/opportunities", response_model=OpportunityResponse, status_code=201)
+async def create_opportunity(
+    payload: OpportunityCreate, service: SupabaseDep
+) -> OpportunityResponse:
+    return await service.create_opportunity(payload)
+
+
+@app.get("/opportunities", response_model=list[OpportunityResponse])
+async def list_opportunities(
+    service: SupabaseDep,
+    opportunity_type: OpportunityType | None = None,
+    country: str | None = None,
+    funding_type: str | None = None,
+    status: OpportunityStatus | None = None,
+    q: str | None = Query(default=None, min_length=1),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> list[OpportunityResponse]:
+    """List ALL opportunities (never filtered by a student's eligibility)."""
+    return await service.list_opportunities(
+        opportunity_type=opportunity_type,
+        country=country,
+        funding_type=funding_type,
+        status=status,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.get("/opportunities/{opportunity_id}", response_model=OpportunityResponse)
+async def get_opportunity(opportunity_id: UUID, service: SupabaseDep) -> OpportunityResponse:
+    return await _require_opportunity(service, opportunity_id)
+
+
+@app.get("/students/{student_id}/matches", response_model=list[MatchResponse])
+async def list_matches(student_id: UUID, service: SupabaseDep) -> list[MatchResponse]:
+    await _require_student(service, student_id)
+    return await service.list_matches_for_student(student_id)
+
+
+@app.post(
+    "/saved-opportunities",
+    response_model=SavedOpportunityResponse,
+    status_code=201,
+)
+async def create_saved_opportunity(
+    payload: SavedOpportunityCreate, service: SupabaseDep
+) -> SavedOpportunityResponse:
+    await _require_student(service, payload.student_id)
+    await _require_opportunity(service, payload.opportunity_id)
+    return await service.create_saved(payload)
+
+
+@app.get(
+    "/students/{student_id}/saved-opportunities",
+    response_model=list[SavedOpportunityResponse],
+)
+async def list_saved_opportunities(
+    student_id: UUID, service: SupabaseDep
+) -> list[SavedOpportunityResponse]:
+    await _require_student(service, student_id)
+    return await service.list_saved_for_student(student_id)
+
+
+@app.delete("/saved-opportunities/{saved_id}", status_code=204)
+async def delete_saved_opportunity(saved_id: UUID, service: SupabaseDep) -> Response:
+    if not await service.delete_saved(saved_id):
+        raise HTTPException(status_code=404, detail="Saved opportunity not found.")
+    return Response(status_code=204)
+
+
+@app.post("/agent-logs", response_model=AgentLogResponse, status_code=201)
+async def create_agent_log(payload: AgentLogCreate, service: SupabaseDep) -> AgentLogResponse:
+    if payload.student_id is not None:
+        await _require_student(service, payload.student_id)
+    return await service.create_agent_log(payload)
+
+
+@app.get("/agent-logs", response_model=list[AgentLogResponse])
+async def list_agent_logs(
+    service: SupabaseDep,
+    student_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[AgentLogResponse]:
+    return await service.list_agent_logs(student_id=student_id, limit=limit)
 
 
 if __name__ == "__main__":
