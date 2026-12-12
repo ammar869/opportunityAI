@@ -5,6 +5,7 @@ import { errorText } from './lib/format'
 import AgentActivityPage from './pages/AgentActivityPage'
 import DashboardPage from './pages/DashboardPage'
 import ExplorePage from './pages/ExplorePage'
+import LandingPage from './pages/LandingPage.jsx'
 import ProfilePage from './pages/ProfilePage'
 import RecommendationsPage from './pages/RecommendationsPage'
 import SavedPage from './pages/SavedPage'
@@ -13,6 +14,7 @@ import type { Opportunity, PageKey, SavedOpportunity, Student } from './types'
 const STUDENT_STORAGE_KEY = 'opportunityai_student_id'
 
 export default function App() {
+  const [showLanding, setShowLanding] = useState(true)
   const [page, setPage] = useState<PageKey>('dashboard')
   const [student, setStudent] = useState<Student | null>(null)
   const [savedItems, setSavedItems] = useState<SavedOpportunity[]>([])
@@ -121,8 +123,24 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  if (showLanding) {
+    return (
+      <LandingPage
+        onOpenDashboard={() => {
+          setShowLanding(false)
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+    )
+  }
+
   return (
-    <Layout page={page} onNavigate={navigate} student={student}>
+    <Layout
+      page={page}
+      onNavigate={navigate}
+      student={student}
+      onBackToLanding={() => setShowLanding(true)}
+    >
       {page === 'dashboard' ? (
         <DashboardPage
           student={student}

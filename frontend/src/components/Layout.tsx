@@ -5,6 +5,7 @@ interface LayoutProps {
   page: PageKey
   onNavigate: (page: PageKey) => void
   student: Student | null
+  onBackToLanding?: () => void
   children: ReactNode
 }
 
@@ -17,28 +18,33 @@ const NAV_ITEMS: Array<{ key: PageKey; label: string; hint: string }> = [
   { key: 'activity', label: 'Agent Activity', hint: 'Pipeline events' },
 ]
 
-export default function Layout({ page, onNavigate, student, children }: LayoutProps) {
+export default function Layout({
+  page,
+  onNavigate,
+  student,
+  onBackToLanding,
+  children,
+}: LayoutProps) {
   return (
-    <div className="min-h-screen bg-[#f6f7fb]">
-      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col lg:flex-row">
-        <aside className="border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-72 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r">
-          <div className="flex items-center justify-between gap-4 px-5 py-5">
-            <div>
-              <p className="text-lg font-bold tracking-tight text-slate-950">
-                OpportunityAI
-              </p>
-              <p className="mt-0.5 text-xs font-medium text-slate-500">
-                Discover. Match. Apply.
-              </p>
+    <div className="min-h-screen bg-[#FAF8F2] text-[#141414] flex flex-col lg:flex-row">
+      <aside className="w-full lg:w-[250px] shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-[#EAE8E1] p-5 flex flex-col justify-between lg:sticky lg:top-0 lg:h-screen">
+        <div>
+          <button
+            type="button"
+            onClick={onBackToLanding}
+            className="text-left mb-7 group cursor-pointer"
+          >
+            <div className="text-[19px] font-bold tracking-tight text-[#141414] group-hover:opacity-75 transition-opacity">
+              OpportunityAI
             </div>
-            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-indigo-700 lg:hidden">
-              MVP
-            </span>
-          </div>
+            <div className="text-[11px] text-[#7A7A7A] mt-0.5">
+              Discover. Match. Apply.
+            </div>
+          </button>
 
           <nav
             aria-label="Primary"
-            className="flex gap-2 overflow-x-auto px-4 pb-4 lg:flex-col lg:overflow-visible lg:px-3 lg:pb-0"
+            className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0"
           >
             {NAV_ITEMS.map((item) => {
               const active = page === item.key
@@ -47,59 +53,60 @@ export default function Layout({ page, onNavigate, student, children }: LayoutPr
                   key={item.key}
                   type="button"
                   onClick={() => onNavigate(item.key)}
-                  className={`min-w-max rounded-xl px-3.5 py-2.5 text-left transition lg:w-full ${
+                  className={`text-left px-3.5 py-2.5 rounded-xl transition-colors shrink-0 ${
                     active
-                      ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
-                      : 'text-slate-700 hover:bg-slate-100'
+                      ? 'bg-[#141414] text-white'
+                      : 'hover:bg-[#FAF8F2] text-[#141414]'
                   }`}
                 >
-                  <span className="block text-sm font-semibold">{item.label}</span>
-                  <span
-                    className={`mt-0.5 hidden text-xs lg:block ${
-                      active ? 'text-indigo-100' : 'text-slate-400'
+                  <div className="text-[13px] font-semibold leading-tight">
+                    {item.label}
+                  </div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${
+                      active ? 'text-white/70' : 'text-[#7A7A7A]'
                     }`}
                   >
                     {item.hint}
-                  </span>
+                  </div>
                 </button>
               )
             })}
           </nav>
+        </div>
 
-          <div className="mt-auto hidden border-t border-slate-100 p-5 lg:block">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Current student
-            </p>
-            {student ? (
-              <div className="mt-2">
-                <p className="truncate text-sm font-semibold text-slate-900">
-                  {student.name || 'Student profile'}
-                </p>
-                <p className="truncate text-xs text-slate-500">{student.email}</p>
-              </div>
-            ) : (
-              <div className="mt-2">
-                <p className="text-sm font-medium text-slate-700">No profile loaded</p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('profile')}
-                  className="mt-2 text-sm font-semibold text-indigo-700 hover:text-indigo-800"
-                >
-                  Create or load profile
-                </button>
-              </div>
-            )}
-            <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-4 text-slate-500">
-              Login is deferred for the hackathon MVP. API keys stay on the
-              backend.
-            </p>
+        <div className="mt-auto hidden pt-5 border-t border-[#EAE8E1] lg:block">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A7A7A]">
+            Current student
           </div>
-        </aside>
+          {student ? (
+            <div className="mt-1.5">
+              <div className="truncate text-[13px] font-semibold text-[#141414]">
+                {student.name || 'Student profile'}
+              </div>
+              <div className="truncate text-[11px] text-[#7A7A7A]">{student.email}</div>
+            </div>
+          ) : (
+            <div className="mt-1.5">
+              <div className="text-[13px] font-medium text-[#141414]">No profile loaded</div>
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="mt-1.5 text-[12px] font-semibold text-[#141414] underline underline-offset-2 hover:opacity-75"
+              >
+                Create or load profile
+              </button>
+            </div>
+          )}
+          <p className="mt-3 rounded-lg bg-[#FAF8F2] border border-[#EAE8E1] px-3 py-2 text-[11px] leading-4 text-[#7A7A7A]">
+            Login is deferred for the hackathon MVP. API keys stay on the backend.
+          </p>
+        </div>
+      </aside>
 
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
-          {children}
-        </main>
-      </div>
+      <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10 max-w-[1200px]">
+        {children}
+      </main>
     </div>
   )
 }
