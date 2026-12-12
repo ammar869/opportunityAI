@@ -45,6 +45,28 @@ Finding scholarships, fellowships, grants, and internships is fragmented and tim
 - **Undergraduate, Master's, and PhD students** searching for funded scholarships, fellowships, grants, and internships.
 - **University career & advising teams** looking for evidence-backed, structured opportunity feeds.
 
+### Screenshots
+
+#### 1. Landing Page
+Interactive hero and category deck (`SCHOLARSHIPS`, `FELLOWSHIPS`, `GRANTS`, `INTERNSHIPS`) with quick navigation into the dashboard.
+
+![OpportunityAI Landing Page](frontend/src/assets/Screenshot%202026-12-13%20025450.png)
+
+#### 2. Dashboard Overview
+Live opportunity counts, upcoming deadlines, top recommendations, and a **Quick discovery** panel powered by Olostep Search, Olostep Scrape, and Groq Extract.
+
+![OpportunityAI Dashboard](frontend/src/assets/Screenshot%202026-12-13%20025558.png)
+
+#### 3. Explore All Opportunities
+Filterable directory of all discovered opportunities (by type, country, funding, status, and keyword) with structured deadlines, degree levels, and source evidence.
+
+![Explore All Opportunities](frontend/src/assets/Screenshot%202026-12-13%20025618.png)
+
+#### 4. AI Recommendations
+Deterministic eligibility breakdown (`Eligible`, `Uncertain`, `Ineligible`) with one-click match generation and discovery.
+
+![AI Recommendations](frontend/src/assets/Screenshot%202026-12-13%20025630.png)
+
 ---
 
 ## Key Features
