@@ -1,0 +1,42 @@
+html,
+body {
+  background-color: #FAF8F2;
+  color: #141414;
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hero-bg {
+  background-image: linear-gradient(rgba(250, 248, 242, 0.55), rgba(250, 248, 242, 0.55)),
+    url('/assets/bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.font-display-tight {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 0.92;
+}
+
+.deck-card {
+  transition:
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.35s ease,
+    box-shadow 0.35s ease,
+    opacity 0.35s ease;
+  transform-origin: center center;
+}
+
+.category-btn {
+  transition: color 0.25s ease, transform 0.25s ease;
+}
+
+.cloud-highlight {
+  transition:
+    opacity 0.3s ease,
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
