@@ -1,6 +1,7 @@
-"""Olostep API client service (Scrapes initially).
+"""Olostep API client service (Scrapes and Searches).
 
-Talks to ``POST https://api.olostep.com/v1/scrapes`` with Bearer auth using
+Talks to ``POST https://api.olostep.com/v1/scrapes`` and
+``POST https://api.olostep.com/v1/searches`` with Bearer auth using
 ``httpx`` directly rather than the official Python SDK: SDK 1.2.3 requires
 Python <3.14, hardcodes a 150s timeout, and retries by default (caller-level
 5 retries plus 3 transport retries), which conflicts with this integration's
@@ -22,6 +23,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.config import ConfigurationError, Settings, get_settings
+from app.schemas.discovery import SearchResponse
 from app.schemas.olostep import OlostepErrorResponse, ScrapeRequest, ScrapeResponse
 
 logger = logging.getLogger(__name__)
@@ -116,6 +118,40 @@ class OlostepService:
             )
         return self._client
 
+    async def _post_json(
+        self, path: str, payload: dict, *, operation: str, context: str
+    ) -> tuple[httpx.Response, float]:
+        """POST JSON once (no retries) with Bearer auth; return (response, elapsed_ms)."""
+        api_key = self._settings.require_api_key()
+        started = time.monotonic()
+        try:
+            response = await self._get_client().post(
+                path,
+                json=payload,
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+        except httpx.TimeoutException as exc:
+            logger.warning(
+                "olostep_%s_timeout %s elapsed_ms=%.0f",
+                operation,
+                context,
+                (time.monotonic() - started) * 1000,
+            )
+            raise OlostepTimeoutError(
+                f"Olostep {operation} timed out. The target may be slow or temporarily unavailable."
+            ) from exc
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "olostep_%s_connection_error %s error_type=%s",
+                operation,
+                context,
+                type(exc).__name__,
+            )
+            raise OlostepConnectionError(
+                "Could not reach the Olostep API. Check network connectivity."
+            ) from exc
+        return response, (time.monotonic() - started) * 1000
+
     async def create_scrape(self, request: ScrapeRequest) -> ScrapeResponse:
         """Scrape one URL via ``POST /scrapes`` and return normalized content.
 
@@ -123,43 +159,86 @@ class OlostepService:
         :class:`ConfigurationError` before any HTTP call when the API key is
         not configured, and typed :class:`OlostepError` subclasses otherwise.
         """
-        api_key = self._settings.require_api_key()
         host = urlparse(request.url_to_scrape).hostname or ""
         logger.info(
             "olostep_scrape_started host=%s formats=%s",
             host,
             request.formats or "default",
         )
-        started = time.monotonic()
-        try:
-            response = await self._get_client().post(
-                "/scrapes",
-                json=request.to_payload(),
-                headers={"Authorization": f"Bearer {api_key}"},
-            )
-        except httpx.TimeoutException as exc:
-            logger.warning(
-                "olostep_scrape_timeout host=%s elapsed_ms=%.0f",
-                host,
-                (time.monotonic() - started) * 1000,
-            )
-            raise OlostepTimeoutError(
-                "Olostep scrape timed out. The target page may be slow or temporarily unavailable."
-            ) from exc
-        except httpx.HTTPError as exc:
-            logger.warning(
-                "olostep_scrape_connection_error host=%s error_type=%s",
-                host,
-                type(exc).__name__,
-            )
-            raise OlostepConnectionError(
-                "Could not reach the Olostep API. Check network connectivity."
-            ) from exc
-
-        elapsed_ms = (time.monotonic() - started) * 1000
+        response, elapsed_ms = await self._post_json(
+            "/scrapes",
+            request.to_payload(),
+            operation="scrape",
+            context=f"host={host}",
+        )
         if response.status_code == 200:
             return self._parse_success(response, elapsed_ms=elapsed_ms)
-        raise self._build_error(response, elapsed_ms=elapsed_ms)
+        raise self._build_error(response, elapsed_ms=elapsed_ms, operation="scrape")
+
+    async def create_search(
+        self,
+        query: str,
+        *,
+        limit: int = 12,
+        include_domains: list[str] | None = None,
+        exclude_domains: list[str] | None = None,
+    ) -> SearchResponse:
+        """Search the web via ``POST /searches`` and return result links.
+
+        Exactly one HTTP request (no retries, no ``scrape_options`` — pages
+        are scraped separately by the discovery pipeline after dedupe).
+        """
+        payload: dict = {"query": query, "limit": limit}
+        if include_domains:
+            payload["include_domains"] = include_domains
+        if exclude_domains:
+            payload["exclude_domains"] = exclude_domains
+        logger.info(
+            "olostep_search_started query_len=%s limit=%s",
+            len(query),
+            limit,
+        )
+        response, elapsed_ms = await self._post_json(
+            "/searches",
+            payload,
+            operation="search",
+            context=f"query_len={len(query)}",
+        )
+        if response.status_code == 200:
+            return self._parse_search_success(response, elapsed_ms=elapsed_ms)
+        raise self._build_error(response, elapsed_ms=elapsed_ms, operation="search")
+
+    def _parse_search_success(
+        self, response: httpx.Response, *, elapsed_ms: float
+    ) -> SearchResponse:
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            logger.warning("olostep_search_invalid_json status=%s", response.status_code)
+            raise OlostepAPIError(
+                "Olostep returned a non-JSON response.",
+                status_code=response.status_code,
+            ) from exc
+        try:
+            parsed = SearchResponse.model_validate(payload)
+        except ValidationError as exc:
+            logger.warning(
+                "olostep_search_unexpected_shape status=%s errors=%s",
+                response.status_code,
+                exc.error_count(),
+            )
+            raise OlostepAPIError(
+                "Olostep returned an unexpected response shape.",
+                status_code=response.status_code,
+            ) from exc
+        logger.info(
+            "olostep_search_succeeded search_id=%s elapsed_ms=%.0f credits_consumed=%s links=%s",
+            parsed.id,
+            elapsed_ms,
+            parsed.credits_consumed,
+            len(parsed.result.links),
+        )
+        return parsed
 
     def _parse_success(self, response: httpx.Response, *, elapsed_ms: float) -> ScrapeResponse:
         try:
@@ -194,7 +273,9 @@ class OlostepService:
         )
         return parsed
 
-    def _build_error(self, response: httpx.Response, *, elapsed_ms: float) -> OlostepError:
+    def _build_error(
+        self, response: httpx.Response, *, elapsed_ms: float, operation: str = "scrape"
+    ) -> OlostepError:
         upstream: OlostepErrorResponse | None = None
         try:
             upstream = OlostepErrorResponse.model_validate(response.json())
@@ -204,11 +285,13 @@ class OlostepService:
         code = (detail.code if detail else None) or (upstream.code if upstream else None)
         upstream_message = (
             (detail.message if detail else None)
+            or (upstream.message if upstream else None)
             or (upstream.detail if upstream else None)
             or (upstream.title if upstream else None)
         )
         logger.warning(
-            "olostep_scrape_failed status=%s code=%s elapsed_ms=%.0f",
+            "olostep_%s_failed status=%s code=%s elapsed_ms=%.0f",
+            operation,
             response.status_code,
             code,
             elapsed_ms,
@@ -223,18 +306,25 @@ class OlostepService:
                 code=code,
             )
         if status == 400:
+            fallback = (
+                "Olostep rejected the scrape URL."
+                if operation == "scrape"
+                else "Olostep rejected the search request."
+            )
             return OlostepBadRequestError(
-                _safe_message(upstream_message, "Olostep rejected the scrape URL."),
+                _safe_message(upstream_message, fallback),
                 status_code=status,
                 code=code,
             )
         if status == 504:
+            fallback = (
+                "Olostep scrape timed out. The target page may be slow, "
+                "bot-protected, or temporarily unavailable."
+                if operation == "scrape"
+                else "Olostep search timed out. Please retry later."
+            )
             return OlostepTimeoutError(
-                _safe_message(
-                    upstream_message,
-                    "Olostep scrape timed out. The target page may be slow, "
-                    "bot-protected, or temporarily unavailable.",
-                ),
+                _safe_message(upstream_message, fallback),
                 status_code=status,
                 code=code,
             )

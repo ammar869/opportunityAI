@@ -236,6 +236,11 @@ class SupabaseService:
         row = await self._select_one("opportunities", {"id": f"eq.{opportunity_id}"})
         return OpportunityResponse.model_validate(row) if row else None
 
+    async def get_opportunity_by_source_url(self, source_url: str) -> OpportunityResponse | None:
+        """Return the stored opportunity for a source URL, if any (dedupe key)."""
+        row = await self._select_one("opportunities", {"source_url": f"eq.{source_url}"})
+        return OpportunityResponse.model_validate(row) if row else None
+
     async def list_opportunities(
         self,
         *,
@@ -284,6 +289,36 @@ class SupabaseService:
             match.opportunity = await self.get_opportunity(match.opportunity_id)
             matches.append(match)
         return matches
+
+    async def upsert_match(
+        self,
+        *,
+        student_id: UUID,
+        opportunity_id: UUID,
+        eligibility_status: str,
+        relevance_score: float | None,
+        score_breakdown: dict[str, Any],
+        reasons: list[str],
+    ) -> MatchResponse:
+        """Insert or update the (student, opportunity) match row (Phase 4)."""
+        payload = {
+            "student_id": str(student_id),
+            "opportunity_id": str(opportunity_id),
+            "eligibility_status": eligibility_status,
+            "relevance_score": relevance_score,
+            "score_breakdown": score_breakdown,
+            "reasons": reasons,
+        }
+        rows = await self._request(
+            "POST",
+            "matches",
+            params={"on_conflict": "student_id,opportunity_id"},
+            json_body=payload,
+            prefer="return=representation,resolution=merge-duplicates",
+        )
+        if not rows:
+            raise SupabaseAPIError("Supabase match upsert returned no row.", code="empty_response")
+        return MatchResponse.model_validate(rows[0])
 
     # -- saved opportunities -----------------------------------------------------
     async def create_saved(self, data: SavedOpportunityCreate) -> SavedOpportunityResponse:

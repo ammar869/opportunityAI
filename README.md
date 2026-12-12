@@ -18,13 +18,17 @@ app/
 │   ├── olostep.py              ScrapeRequest / ScrapeResponse (OpenAPI-faithful)
 │   └── opportunity.py          Student / Opportunity / Match / Saved / AgentLog schemas
 └── services/
-    ├── olostep_service.py      OlostepService: httpx client, timeouts, errors
-    └── supabase_service.py     SupabaseService: PostgREST via httpx (no retries)
+    ├── olostep_service.py      OlostepService: scrape + search, timeouts, errors
+    ├── supabase_service.py     SupabaseService: PostgREST via httpx (no retries)
+    ├── extraction_service.py   OpenAI structured extraction (Phase 3)
+    ├── validation_service.py   Evidence/business validation + URL dedupe (Phase 3)
+    └── discovery_service.py    Pipeline: search→scrape→extract→validate→save (Phase 3)
 frontend/                       React + Vite + Tailwind (react-ts template)
 supabase/
 └── schema.sql                  Tables for Supabase SQL Editor — run once
 scripts/
-└── verify_scrape.py            CLI: one real scrape with a readable summary
+├── verify_scrape.py            CLI: one real scrape with a readable summary
+└── verify_search.py            CLI: one real search with result links
 tests/                          Offline pytest suite (httpx.MockTransport)
 .env.example                    Placeholder config — copy to .env, never commit .env
 ```
@@ -97,6 +101,7 @@ curl http://127.0.0.1:8000/scrapes -X POST -H "Content-Type: application/json" \
 | `GET /students/{id}/matches` | Stored matches for a student (+ nested opportunity) |
 | `POST /saved-opportunities` · `GET /students/{id}/saved-opportunities` · `DELETE /saved-opportunities/{id}` | Bookmarks |
 | `POST /agent-logs` · `GET /agent-logs?student_id=&limit=` | Agent activity log |
+| `POST /discovery/run` | Phase 3 pipeline: `{queries:[...]}` or `{student_id}` (+ limits) → search → dedupe → scrape → OpenAI extract → validate evidence → save + agent logs; per-URL failures isolated. Fails fast (500) before spending credits if `OPENAI_API_KEY` is missing |
 
 Swagger UI: `http://127.0.0.1:8000/docs`.
 
@@ -129,7 +134,8 @@ uv run ruff format --check .
 | `SUPABASE_URL` | *(required for DB endpoints)* | Supabase project URL (server-side) |
 | `SUPABASE_ANON_KEY` | *(required for DB endpoints)* | Supabase anon key (server-side only here) |
 | `SUPABASE_SERVICE_ROLE_KEY` | *(optional, preferred)* | Bypasses RLS; server-side only, never expose |
-| `OPENAI_API_KEY` | *(Phase 3)* | OpenAI key for extraction (server-side only) |
+| `OPENAI_API_KEY` | *(required from Phase 3)* | OpenAI key for extraction (server-side only) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Structured-outputs extraction model |
 | `CORS_ALLOW_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated browser origins |
 
 ## Future Olostep capabilities

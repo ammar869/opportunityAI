@@ -6,7 +6,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import ConfigurationError
-from app.main import app, get_olostep_service, get_supabase_service
+from app.main import (
+    app,
+    get_discovery_pipeline,
+    get_matching_service,
+    get_olostep_service,
+    get_supabase_service,
+)
+from app.schemas.discovery import DiscoveryRunResponse
+from app.schemas.matching import MatchingRunResponse
 from app.schemas.olostep import ScrapeRequest, ScrapeResponse
 from app.schemas.opportunity import (
     AgentLogResponse,
@@ -14,6 +22,7 @@ from app.schemas.opportunity import (
     SavedOpportunityResponse,
     StudentResponse,
 )
+from app.services.matching_service import MatchingStudentNotFoundError
 from app.services.olostep_service import OlostepAuthenticationError
 
 
@@ -280,3 +289,77 @@ def test_agent_log_create():
         )
     assert response.status_code == 201
     assert response.json()["event_type"] == "search_started"
+
+
+class StubPipeline:
+    def __init__(self):
+        self.last_request = None
+
+    async def run(self, request):
+        self.last_request = request
+        return DiscoveryRunResponse(
+            status="completed",
+            queries_used=request.queries or [],
+            urls_discovered=1,
+            urls_scraped=1,
+            opportunities_saved=1,
+            saved_opportunity_ids=[OPPORTUNITY_ID],
+        )
+
+
+def test_discovery_run_endpoint_returns_summary():
+    stub = StubPipeline()
+    app.dependency_overrides[get_discovery_pipeline] = lambda: stub
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/discovery/run",
+            json={"queries": ["fully funded scholarships Germany"], "max_scrapes": 3},
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "completed"
+    assert body["opportunities_saved"] == 1
+    assert stub.last_request is not None
+    assert stub.last_request.queries == ["fully funded scholarships Germany"]
+
+
+def test_discovery_run_requires_queries_or_student():
+    stub = StubPipeline()
+    app.dependency_overrides[get_discovery_pipeline] = lambda: stub
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post("/discovery/run", json={})
+    assert response.status_code == 422
+
+
+class StubMatchingService:
+    def __init__(self, found=True):
+        self.found = found
+
+    async def generate_matches(self, student_id, request):
+        return MatchingRunResponse(student_id=student_id, opportunities_evaluated=2)
+
+    async def get_recommendations(self, student_id, *, limit=10):
+        if not self.found:
+            raise MatchingStudentNotFoundError("Student not found.")
+        return []
+
+
+def test_generate_matches_endpoint():
+    app.dependency_overrides[get_matching_service] = lambda: StubMatchingService()
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(f"/students/{STUDENT_ID}/matches/generate", json={"limit": 50})
+    assert response.status_code == 200
+    assert response.json()["opportunities_evaluated"] == 2
+
+
+def test_recommendations_endpoint_and_unknown_student_404():
+    app.dependency_overrides[get_matching_service] = lambda: StubMatchingService()
+    with TestClient(app, raise_server_exceptions=False) as client:
+        ok = client.get(f"/students/{STUDENT_ID}/recommendations")
+    assert ok.status_code == 200
+    assert ok.json() == []
+
+    app.dependency_overrides[get_matching_service] = lambda: StubMatchingService(found=False)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        missing = client.get(f"/students/{uuid4()}/recommendations")
+    assert missing.status_code == 404

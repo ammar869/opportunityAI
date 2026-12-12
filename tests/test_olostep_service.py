@@ -235,3 +235,50 @@ def test_scrape_request_formats_deduped_and_country_normalized():
     payload = request.to_payload()
     assert payload["formats"] == ["markdown", "html"]
     assert payload["country"] == "US"
+
+
+SEARCH_PAYLOAD = {
+    "id": "search_test123",
+    "object": "search",
+    "created": 1777923912,
+    "query": "fully funded scholarships in Germany",
+    "credits_consumed": 15,
+    "result": {
+        "links": [
+            {
+                "url": "https://example.com/scholarship",
+                "title": "Fully Funded Scholarship in Germany",
+                "description": "Official scholarship page.",
+            }
+        ]
+    },
+}
+
+
+def test_create_search_success_parses_links_and_sends_payload():
+    recorder = RecordingTransport(lambda req: httpx.Response(200, json=SEARCH_PAYLOAD))
+    service = OlostepService(make_settings(), transport=recorder.transport)
+
+    result = asyncio.run(service.create_search("fully funded scholarships", limit=5))
+
+    assert result.id == "search_test123"
+    assert result.result.links[0].url == "https://example.com/scholarship"
+    assert result.result.links[0].title == "Fully Funded Scholarship in Germany"
+    sent = recorder.requests[0]
+    assert sent.method == "POST"
+    assert sent.url.path == "/v1/searches"
+    assert sent.headers["Authorization"] == f"Bearer {TEST_KEY}"
+    body = json.loads(sent.content)
+    assert body == {"query": "fully funded scholarships", "limit": 5}
+
+
+def test_create_search_plain_message_400_maps_to_bad_request():
+    # Official docs: search 400 may return a plain {"message": "..."} body.
+    recorder = RecordingTransport(
+        lambda req: httpx.Response(400, json={"message": "limit must be between 1 and 25"})
+    )
+    service = OlostepService(make_settings(), transport=recorder.transport)
+
+    with pytest.raises(OlostepBadRequestError) as exc_info:
+        asyncio.run(service.create_search("q", limit=5))
+    assert "limit must be between 1 and 25" in str(exc_info.value)

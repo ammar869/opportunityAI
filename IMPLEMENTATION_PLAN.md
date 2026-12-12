@@ -28,8 +28,8 @@ Supabase service-role key stay backend-only.
 |---|---|---|
 | 1 | Project Setup | Completed |
 | 2 | Database and Backend | Completed |
-| 3 | AI Agent and Opportunity Discovery | Pending |
-| 4 | Eligibility and Matching Engine | Pending |
+| 3 | AI Agent and Opportunity Discovery | In Progress |
+| 4 | Eligibility and Matching Engine | In Progress |
 | 5 | Frontend and Backend Integration | Pending |
 | 6 | Testing and Finalization | Pending |
 
@@ -85,7 +85,38 @@ after every phase; work stops after each phase for approval.
 (or, if tables are not yet created, a clear tested error path plus the SQL
 file ready to run in the Supabase SQL Editor).
 
-## Phase 3: AI Agent and Opportunity Discovery — Pending
+## Phase 3: AI Agent and Opportunity Discovery — In Progress (code complete 2026-12-12; live run pending owner steps)
+
+- [x] Integrate Olostep Search API (`discovery`): `POST /v1/searches` via
+      `OlostepService.create_search` (verified live: HTTP 200, 5 links,
+      15 credits, `scripts/verify_search.py`)
+- [x] Integrate Olostep Scrape API (`scraping`): existing service reused;
+      per-URL failures isolated so one bad page never stops the run
+- [x] Integrate OpenAI for structured information extraction
+      (`extraction`): structured-outputs parse into `ExtractedOpportunity`
+      (unknown ⇒ null, verbatim evidence quotes required)
+- [x] Validate extracted opportunities (`validation`): title required,
+      evidence must appear in scraped content, invalid fields dropped with
+      warnings, past deadlines saved as `expired`
+- [x] Handle evidence, duplicates, and errors: canonical-URL + DB
+      `source_url` dedupe (checked before spending scrape credits),
+      conflict-safe saves, per-URL failure isolation
+- [x] Save opportunities in Supabase (code path complete; blocked live
+      until tables exist — see below)
+- [x] Implement agent activity logging: real events `search_started`,
+      `urls_discovered`, `page_scraped`, `information_extracted`,
+      `validation_completed`/`validation_failed`, `opportunity_saved`,
+      `duplicate_skipped`, `error`, `discovery_completed`
+- [x] Trigger endpoint `POST /discovery/run` (explicit queries or
+      profile-generated queries from `student_id`); fails fast with a
+      clear config error before spending any credits when keys are missing
+- [ ] **Pending owner steps for live end-to-end verification:**
+      (1) add `OPENAI_API_KEY` to `.env`; (2) run `supabase/schema.sql`
+      in the Supabase SQL Editor. Then `POST /discovery/run` completes
+      the exit criterion (saved opportunities + agent logs).
+- Note: live search returned aggregator/blog pages for the test query —
+  prefer official sources via query wording/`include_domains` when
+  tuning discovery in Phase 5/6.
 
 - Integrate Olostep Search API (`discovery`): generate queries from profile
   preferences, discover candidate URLs (official sources preferred)
@@ -106,7 +137,12 @@ file ready to run in the Supabase SQL Editor).
 **Exit criteria:** one real end-to-end discovery run produces saved,
 evidence-backed opportunities in Supabase with agent logs.
 
-## Phase 4: Eligibility and Matching Engine — Pending
+**Live verification (2026-12-12):** real Olostep search HTTP 200 (5 links,
+15 credits, `search_i9r3ax7z5t`); `POST /discovery/run` without OpenAI key
+→ fast HTTP 500 config error (verified live, no credits spent by that
+call). Full save run awaits `OPENAI_API_KEY` + `schema.sql` run (above).
+
+## Phase 4: Eligibility and Matching Engine — In Progress (started 2026-12-12)
 
 - Implement deterministic eligibility (`eligibility`): mandatory checks on
   nationality, degree/field, CGPA, age, deadline → Eligible / Ineligible /
@@ -119,6 +155,7 @@ evidence-backed opportunities in Supabase with agent logs.
 
 **Exit criteria:** a test profile yields correct Eligible/Ineligible/
 Uncertain verdicts, and recommendations rank eligible items highest.
+
 
 ## Phase 5: Frontend and Backend Integration — Pending
 

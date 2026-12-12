@@ -151,6 +151,8 @@ class OlostepErrorResponse(BaseModel):
     object: str | None = None
     created: int | float | None = None
     error: UpstreamErrorDetail | None = None
+    # Some endpoints (e.g. POST /v1/searches 400) return {"message": "..."}.
+    message: str | None = None
     code: str | None = None
     title: str | None = None
     detail: str | None = None

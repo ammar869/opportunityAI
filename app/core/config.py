@@ -17,6 +17,10 @@ _PLACEHOLDER_API_KEYS = frozenset(
         "your-api-key-here",
         "your_olostep_api_key",
         "replace-with-your-olostep-api-key",
+        "replace-with-your-supabase-anon-key",
+        "replace-with-your-supabase-service-role-key",
+        "replace-with-your-openai-api-key",
+        "your-openai-api-key",
         "changeme",
         "<your-api-key>",
     }
@@ -50,6 +54,7 @@ class Settings(BaseSettings):
 
     # OpenAI (used from Phase 3 extraction onwards).
     openai_api_key: SecretStr | None = Field(default=None)
+    openai_model: str = "gpt-4o-mini"
 
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -106,6 +111,16 @@ class Settings(BaseSettings):
     def openai_configured(self) -> bool:
         """Return True when a real OpenAI API key is configured."""
         return self._raw_secret(self.openai_api_key) is not None
+
+    def require_openai_key(self) -> str:
+        """Return the OpenAI API key or raise ConfigurationError (server-side only)."""
+        api_key = self._raw_secret(self.openai_api_key)
+        if api_key is None:
+            raise ConfigurationError(
+                "OPENAI_API_KEY is not configured. Set OPENAI_API_KEY in the "
+                "server-side .env to your OpenAI API key."
+            )
+        return api_key
 
     def require_supabase_url(self) -> str:
         """Return the Supabase project URL or raise ConfigurationError."""

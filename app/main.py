@@ -5,6 +5,8 @@ Endpoints:
 - ``POST /scrapes`` — scrape one URL via :class:`OlostepService`
 - Students / opportunities / matches / saved opportunities / agent logs
   via :class:`SupabaseService` (Phase 2; no auth yet — login/signup deferred)
+- ``POST /students/{id}/matches/generate`` + ``GET .../recommendations``
+  via the Phase 4 eligibility/matching engines
 
 The browser only ever talks to this backend; Olostep/OpenAI/Supabase keys
 stay server-side.
@@ -21,6 +23,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import ConfigurationError, Settings, get_settings
+from app.schemas.discovery import DiscoveryRunRequest, DiscoveryRunResponse
+from app.schemas.matching import MatchingRunRequest, MatchingRunResponse
 from app.schemas.olostep import ScrapeRequest, ScrapeResponse
 from app.schemas.opportunity import (
     AgentLogCreate,
@@ -36,6 +40,12 @@ from app.schemas.opportunity import (
     StudentResponse,
     StudentUpdate,
 )
+from app.services.discovery_service import (
+    DiscoveryPipelineService,
+    DiscoveryStudentNotFoundError,
+)
+from app.services.extraction_service import ExtractionService
+from app.services.matching_service import MatchingService, MatchingStudentNotFoundError
 from app.services.olostep_service import (
     OlostepAuthenticationError,
     OlostepBadRequestError,
@@ -57,14 +67,25 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     olostep_service = OlostepService(settings)
     supabase_service = SupabaseService(settings)
+    extraction_service = ExtractionService(settings)
+    discovery_pipeline = DiscoveryPipelineService(
+        olostep=olostep_service,
+        extraction=extraction_service,
+        supabase=supabase_service,
+    )
+    matching_service = MatchingService(supabase_service)
     app.state.settings = settings
     app.state.olostep_service = olostep_service
     app.state.supabase_service = supabase_service
+    app.state.extraction_service = extraction_service
+    app.state.discovery_pipeline = discovery_pipeline
+    app.state.matching_service = matching_service
     try:
         yield
     finally:
         await olostep_service.aclose()
         await supabase_service.aclose()
+        await extraction_service.aclose()
 
 
 app = FastAPI(title="OpportunityAI API", version="0.1.0", lifespan=lifespan)
@@ -85,6 +106,16 @@ def get_olostep_service(request: Request) -> OlostepService:
 def get_supabase_service(request: Request) -> SupabaseService:
     """Return the process-wide Supabase service created during startup."""
     return request.app.state.supabase_service  # type: ignore[no-any-return]
+
+
+def get_discovery_pipeline(request: Request) -> DiscoveryPipelineService:
+    """Return the process-wide discovery pipeline created during startup."""
+    return request.app.state.discovery_pipeline  # type: ignore[no-any-return]
+
+
+def get_matching_service(request: Request) -> MatchingService:
+    """Return the process-wide matching service created during startup."""
+    return request.app.state.matching_service  # type: ignore[no-any-return]
 
 
 @app.exception_handler(ConfigurationError)
@@ -145,6 +176,20 @@ async def supabase_error_handler(request: Request, exc: SupabaseError) -> JSONRe
         exc.code,
     )
     return JSONResponse(status_code=502, content={"detail": str(exc)})
+
+
+@app.exception_handler(DiscoveryStudentNotFoundError)
+async def discovery_student_not_found_handler(
+    request: Request, exc: DiscoveryStudentNotFoundError
+) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(MatchingStudentNotFoundError)
+async def matching_student_not_found_handler(
+    request: Request, exc: MatchingStudentNotFoundError
+) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.get("/health")
@@ -304,6 +349,40 @@ async def list_agent_logs(
     limit: int = Query(default=50, ge=1, le=200),
 ) -> list[AgentLogResponse]:
     return await service.list_agent_logs(student_id=student_id, limit=limit)
+
+
+@app.post("/discovery/run", response_model=DiscoveryRunResponse)
+async def run_discovery(
+    payload: DiscoveryRunRequest,
+    pipeline: Annotated[DiscoveryPipelineService, Depends(get_discovery_pipeline)],
+) -> DiscoveryRunResponse:
+    """Run search → scrape → extract → validate → save discovery.
+
+    Provide ``queries`` directly, or a ``student_id`` to generate queries
+    from the student's profile. Per-URL failures are isolated and reported
+    in the summary; real progress is written to ``agent_logs``.
+    """
+    return await pipeline.run(payload)
+
+
+@app.post("/students/{student_id}/matches/generate", response_model=MatchingRunResponse)
+async def generate_matches(
+    student_id: UUID,
+    payload: MatchingRunRequest,
+    service: Annotated[MatchingService, Depends(get_matching_service)],
+) -> MatchingRunResponse:
+    """Evaluate eligibility + relevance against stored opportunities; upsert matches."""
+    return await service.generate_matches(student_id, payload)
+
+
+@app.get("/students/{student_id}/recommendations", response_model=list[MatchResponse])
+async def list_recommendations(
+    student_id: UUID,
+    service: Annotated[MatchingService, Depends(get_matching_service)],
+    limit: int = Query(default=10, ge=1, le=100),
+) -> list[MatchResponse]:
+    """Eligible stored matches ranked by relevance score (highest first)."""
+    return await service.get_recommendations(student_id, limit=limit)
 
 
 if __name__ == "__main__":
