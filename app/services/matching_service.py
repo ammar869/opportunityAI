@@ -20,6 +20,7 @@ from app.services.eligibility_service import (
     degree_matches,
     evaluate_eligibility,
     field_match_level,
+    normalize_country,
     normalize_funding,
     normalize_text,
     significant_words,
@@ -75,9 +76,9 @@ def compute_relevance(
         breakdown["degree"] = 0.0
         reasons.append("degree: no degree-level match (+0).")
 
-    # Country preference (20)
-    opportunity_country = normalize_text(opportunity.country or "")
-    preferred = [normalize_text(country) for country in student.preferred_countries]
+    # Country preference (20) — codes and full names compare canonically.
+    opportunity_country = normalize_country(opportunity.country or "")
+    preferred = [normalize_country(country) for country in student.preferred_countries]
     if opportunity_country and opportunity_country in preferred:
         breakdown["country_preference"] = COUNTRY_MAX
         reasons.append("country_preference: preferred country (+20).")

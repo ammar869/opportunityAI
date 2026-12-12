@@ -29,7 +29,7 @@ Supabase service-role key stay backend-only.
 | 1 | Project Setup | Completed |
 | 2 | Database and Backend | Completed |
 | 3 | AI Agent and Opportunity Discovery | In Progress |
-| 4 | Eligibility and Matching Engine | In Progress |
+| 4 | Eligibility and Matching Engine | Completed |
 | 5 | Frontend and Backend Integration | Pending |
 | 6 | Testing and Finalization | Pending |
 
@@ -142,16 +142,31 @@ evidence-backed opportunities in Supabase with agent logs.
 → fast HTTP 500 config error (verified live, no credits spent by that
 call). Full save run awaits `OPENAI_API_KEY` + `schema.sql` run (above).
 
-## Phase 4: Eligibility and Matching Engine — In Progress (started 2026-12-12)
+## Phase 4: Eligibility and Matching Engine — Completed (2026-12-12; live DB generation pending `schema.sql` run)
 
-- Implement deterministic eligibility (`eligibility`): mandatory checks on
-  nationality, degree/field, CGPA, age, deadline → Eligible / Ineligible /
-  Uncertain (missing data ⇒ Uncertain)
-- Implement relevance scoring (`matching`): field, degree level, country
-  preference, skills, funding preference — kept strictly separate from
-  eligibility; a high score never overrides a failed mandatory requirement
-- Generate personalized recommendations per student profile
-- Connect results to backend APIs (`matches` table + endpoints)
+- [x] Implement deterministic eligibility (`eligibility_service.py`):
+      mandatory checks on deadline/status, nationality, degree (bachelor/
+      master/phd groups), field of study, CGPA, age — pure Python, no LLM
+- [x] Eligible / ineligible / uncertain statuses: any fail ⇒ ineligible;
+      else any unknown (missing requirement or missing profile data) ⇒
+      uncertain; else eligible. Age limits stated on a page yield
+      `unknown` because the profile stores no age (never guessed).
+- [x] Implement relevance scoring (`matching_service.compute_relevance`,
+      separate from eligibility): field 30 + degree 20 + country
+      preference 20 (code/name canonicalized, e.g. DE = Germany) +
+      skills overlap 20 (proportional) + funding preference 10 = 0–100,
+      with per-component breakdown and reasons. A 100-point ineligible
+      match stays ineligible (unit-tested).
+- [x] Generate personalized recommendations:
+      `POST /students/{id}/matches/generate` evaluates stored
+      opportunities and upserts `matches` rows (status + score +
+      breakdown + reasons); `GET /students/{id}/recommendations`
+      returns eligible matches ranked by score. Explore/matches reads
+      remain unfiltered by eligibility.
+- [x] Connect matching results with backend APIs (above endpoints +
+      existing `GET /students/{id}/matches`).
+- Note: live generation awaits owner's `supabase/schema.sql` run
+  (endpoints verified live returning the clear 502 schema hint).
 
 **Exit criteria:** a test profile yields correct Eligible/Ineligible/
 Uncertain verdicts, and recommendations rank eligible items highest.

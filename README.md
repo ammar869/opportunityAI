@@ -22,7 +22,9 @@ app/
     ├── supabase_service.py     SupabaseService: PostgREST via httpx (no retries)
     ├── extraction_service.py   OpenAI structured extraction (Phase 3)
     ├── validation_service.py   Evidence/business validation + URL dedupe (Phase 3)
-    └── discovery_service.py    Pipeline: search→scrape→extract→validate→save (Phase 3)
+    ├── discovery_service.py    Pipeline: search→scrape→extract→validate→save (Phase 3)
+    ├── eligibility_service.py  Deterministic eligibility checks (Phase 4)
+    └── matching_service.py     Relevance scoring 0–100 + match generation (Phase 4)
 frontend/                       React + Vite + Tailwind (react-ts template)
 supabase/
 └── schema.sql                  Tables for Supabase SQL Editor — run once
@@ -102,6 +104,14 @@ curl http://127.0.0.1:8000/scrapes -X POST -H "Content-Type: application/json" \
 | `POST /saved-opportunities` · `GET /students/{id}/saved-opportunities` · `DELETE /saved-opportunities/{id}` | Bookmarks |
 | `POST /agent-logs` · `GET /agent-logs?student_id=&limit=` | Agent activity log |
 | `POST /discovery/run` | Phase 3 pipeline: `{queries:[...]}` or `{student_id}` (+ limits) → search → dedupe → scrape → OpenAI extract → validate evidence → save + agent logs; per-URL failures isolated. Fails fast (500) before spending credits if `OPENAI_API_KEY` is missing |
+| `POST /students/{id}/matches/generate` | Phase 4: evaluate eligibility + relevance for stored opportunities, upsert `matches` |
+| `GET /students/{id}/recommendations?limit=` | Phase 4: eligible matches ranked by relevance |
+
+**Eligibility vs relevance (Phase 4):** eligibility is deterministic
+(pass/fail/unknown per mandatory requirement → eligible/ineligible/
+uncertain; missing data ⇒ uncertain). Relevance is a separate 0–100
+score (field 30, degree 20, country 20, skills 20, funding 10) and never
+overrides a failed mandatory check.
 
 Swagger UI: `http://127.0.0.1:8000/docs`.
 

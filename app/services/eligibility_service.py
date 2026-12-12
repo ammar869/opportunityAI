@@ -55,6 +55,49 @@ def normalize_text(value: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", value.lower())).strip()
 
 
+# Canonical country name <- common aliases/codes (deterministic, no guessing
+# beyond these explicit equivalences).
+_COUNTRY_ALIASES: dict[str, str] = {
+    "de": "germany",
+    "us": "united states",
+    "usa": "united states",
+    "united states of america": "united states",
+    "uk": "united kingdom",
+    "gb": "united kingdom",
+    "great britain": "united kingdom",
+    "eg": "egypt",
+    "in": "india",
+    "ca": "canada",
+    "au": "australia",
+    "fr": "france",
+    "it": "italy",
+    "es": "spain",
+    "nl": "netherlands",
+    "se": "sweden",
+    "no": "norway",
+    "fi": "finland",
+    "dk": "denmark",
+    "jp": "japan",
+    "cn": "china",
+    "kr": "south korea",
+    "korea": "south korea",
+    "tr": "turkey",
+    "sa": "saudi arabia",
+    "ae": "united arab emirates",
+    "uae": "united arab emirates",
+    "pk": "pakistan",
+    "bd": "bangladesh",
+    "ng": "nigeria",
+    "ke": "kenya",
+}
+
+
+def normalize_country(value: str) -> str:
+    """Canonical country key: known codes/names map together, else normalized text."""
+    normalized = normalize_text(value)
+    return _COUNTRY_ALIASES.get(normalized, normalized)
+
+
 def significant_words(value: str) -> set[str]:
     return {
         word
