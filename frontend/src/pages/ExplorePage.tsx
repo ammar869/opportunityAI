@@ -13,9 +13,9 @@ interface ExplorePageProps {
 }
 
 const selectClass =
-  'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
+  'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#141414] outline-none transition focus:border-[#141414] focus:ring-4 focus:ring-[#141414]/10'
 const inputClass = selectClass
-const labelClass = 'block text-xs font-bold uppercase tracking-wide text-slate-500'
+const labelClass = 'block text-xs font-bold uppercase tracking-wide text-[#7A7A7A]'
 
 const PAGE_SIZE = 24
 
@@ -129,7 +129,7 @@ export default function ExplorePage({
         </p>
       ) : null}
 
-      <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section className="mb-6 rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
           <label className={labelClass}>
             Type
@@ -189,20 +189,20 @@ export default function ExplorePage({
           <div className="flex items-end gap-2">
             <button
               type="submit"
-              className="flex-1 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+              className="flex-1 rounded-lg bg-[#141414] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2A2A2A]"
             >
               Apply
             </button>
             <button
               type="button"
               onClick={clearFilters}
-              className="rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700"
+              className="rounded-lg border border-[#EAE8E1] px-3.5 py-2.5 text-sm font-semibold text-[#7A7A7A] transition hover:border-indigo-300 hover:text-[#141414]"
             >
               Clear
             </button>
           </div>
         </form>
-        <p className="mt-3 text-xs text-slate-400">
+        <p className="mt-3 text-xs text-[#7A7A7A]">
           Country and funding are exact backend filters. Keyword applies when
           you submit/apply; the other filters refresh automatically.
         </p>
@@ -235,7 +235,7 @@ export default function ExplorePage({
         />
       ) : (
         <>
-          <p className="mb-4 text-sm font-medium text-slate-500">
+          <p className="mb-4 text-sm font-medium text-[#7A7A7A]">
             Showing {items.length} of {total}{' '}
             {total === 1 ? 'opportunity' : 'opportunities'}
             {items.length >= total ? ' — all matching opportunities are shown' : ''}

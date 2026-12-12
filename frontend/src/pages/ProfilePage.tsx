@@ -89,8 +89,8 @@ function buildPayload(form: FormState): StudentPayload {
 }
 
 const inputClass =
-  'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
-const labelClass = 'block text-xs font-bold uppercase tracking-wide text-slate-500'
+  'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#141414] outline-none transition placeholder:text-[#7A7A7A] focus:border-[#141414] focus:ring-4 focus:ring-[#141414]/10'
+const labelClass = 'block text-xs font-bold uppercase tracking-wide text-[#7A7A7A]'
 
 export default function ProfilePage({ student, onStudentChange }: ProfilePageProps) {
   const [form, setForm] = useState<FormState>(() => formFromStudent(student))
@@ -205,13 +205,13 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
       ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[1.65fr_1fr]">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-slate-950">
+              <h2 className="text-lg font-bold text-[#141414]">
                 {student ? 'Edit profile' : 'Create profile'}
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-[#7A7A7A]">
                 Separate lists with commas. Empty optional values remain unknown.
               </p>
             </div>
@@ -219,7 +219,7 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
               <button
                 type="button"
                 onClick={clearProfile}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:border-rose-300 hover:text-rose-700"
+                className="rounded-lg border border-[#EAE8E1] px-3 py-2 text-sm font-semibold text-[#7A7A7A] transition hover:border-rose-300 hover:text-rose-700"
               >
                 Unload profile
               </button>
@@ -349,12 +349,12 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+                className="rounded-lg bg-[#141414] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2A2A2A] disabled:cursor-wait disabled:opacity-60"
               >
                 {busy ? 'Saving…' : student ? 'Save profile changes' : 'Create profile'}
               </button>
               {student ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#7A7A7A]">
                   Student ID: <span className="font-mono">{student.id}</span>
                 </p>
               ) : null}
@@ -363,8 +363,8 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
         </section>
 
         <aside className="space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-base font-bold text-slate-950">Load an existing profile</h2>
+          <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-base font-bold text-[#141414]">Load an existing profile</h2>
             <form onSubmit={(event) => void loadByEmail(event)} className="mt-4 space-y-3">
               <label className={labelClass}>
                 Email
@@ -387,8 +387,8 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
             </form>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-base font-bold text-slate-950">Load by student ID</h2>
+          <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-base font-bold text-[#141414]">Load by student ID</h2>
             <form onSubmit={(event) => void loadById(event)} className="mt-4 space-y-3">
               <label className={labelClass}>
                 Student ID
@@ -403,14 +403,14 @@ export default function ProfilePage({ student, onStudentChange }: ProfilePagePro
               <button
                 type="submit"
                 disabled={busy || !loadId.trim()}
-                className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-[#141414] transition hover:border-indigo-300 hover:text-[#141414] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Load by ID
               </button>
             </form>
           </section>
 
-          <section className="rounded-2xl border border-indigo-100 bg-indigo-50 p-5 sm:p-6">
+          <section className="rounded-2xl border border-indigo-100 bg-[#FAF8F2] p-5 sm:p-6">
             <h2 className="text-base font-bold text-indigo-950">No login yet</h2>
             <p className="mt-2 text-sm leading-6 text-indigo-900/75">
               The MVP stores the current student ID only in this browser. This

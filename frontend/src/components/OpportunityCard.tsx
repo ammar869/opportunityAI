@@ -18,12 +18,22 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null
   return (
     <div>
-      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+      <dt className="text-[11px] font-bold uppercase tracking-wide text-[#7A7A7A]">
         {label}
       </dt>
-      <dd className="mt-0.5 text-sm text-slate-700">{value}</dd>
+      <dd className="mt-0.5 text-sm text-[#141414]">{value}</dd>
     </div>
   )
+}
+
+const CARD_IMAGES = ['/assets/bali.jpg', '/assets/bg.jpg', '/assets/sprout.jpg']
+
+function pickCardImage(id: string): string {
+  let hash = 0
+  for (let i = 0; i < id.length; i += 1) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+  }
+  return CARD_IMAGES[hash % CARD_IMAGES.length]
 }
 
 export default function OpportunityCard({
@@ -34,9 +44,18 @@ export default function OpportunityCard({
   onToggleSave,
 }: OpportunityCardProps) {
   const score = match?.relevance_score
+  const cardImage = pickCardImage(opportunity.id)
 
   return (
-    <article className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow-md">
+    <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm transition hover:border-[#EAE8E1] hover:shadow-md">
+      <div className="mb-4 overflow-hidden rounded-xl border border-[#EAE8E1]">
+        <img
+          src={cardImage}
+          alt={opportunity.title}
+          className="h-36 w-full object-cover"
+          loading="lazy"
+        />
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <TypeBadge value={opportunity.opportunity_type} />
@@ -45,25 +64,25 @@ export default function OpportunityCard({
         </div>
         {score !== null && score !== undefined ? (
           <div className="text-right">
-            <p className="text-xl font-bold leading-none text-indigo-700">
+            <p className="text-xl font-bold leading-none text-[#141414]">
               {Math.round(score)}
             </p>
-            <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+            <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-[#7A7A7A]">
               Relevance
             </p>
           </div>
         ) : null}
       </div>
 
-      <h2 className="mt-4 text-lg font-bold leading-snug text-slate-950">
+      <h2 className="mt-4 text-lg font-bold leading-snug text-[#141414]">
         {opportunity.title}
       </h2>
-      <p className="mt-1 text-sm font-medium text-slate-500">
+      <p className="mt-1 text-sm font-medium text-[#7A7A7A]">
         {opportunity.organization || 'Organization not stated'}
       </p>
 
       {opportunity.description ? (
-        <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">
+        <p className="mt-3 line-clamp-3 text-sm leading-6 text-[#7A7A7A]">
           {opportunity.description}
         </p>
       ) : null}
@@ -101,11 +120,11 @@ export default function OpportunityCard({
       </dl>
 
       {match?.reasons.length ? (
-        <details className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-800">
+        <details className="mt-4 rounded-xl bg-[#FAF8F2] px-3.5 py-3">
+          <summary className="cursor-pointer text-sm font-semibold text-[#141414]">
             Matching reasons
           </summary>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-slate-600">
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-[#7A7A7A]">
             {match.reasons.slice(0, 8).map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
@@ -114,7 +133,7 @@ export default function OpportunityCard({
       ) : null}
 
       {opportunity.evidence ? (
-        <details className="mt-3 rounded-xl bg-indigo-50/70 px-3.5 py-3">
+        <details className="mt-3 rounded-xl bg-[#FAF8F2]/70 px-3.5 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-indigo-900">
             Source evidence
           </summary>
@@ -130,7 +149,7 @@ export default function OpportunityCard({
             href={opportunity.application_url}
             target="_blank"
             rel="noreferrer"
-            className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
+            className="rounded-lg bg-[#141414] px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-[#2A2A2A]"
           >
             Apply / view opportunity
           </a>
@@ -139,7 +158,7 @@ export default function OpportunityCard({
           href={opportunity.source_url}
           target="_blank"
           rel="noreferrer"
-          className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700"
+          className="rounded-lg border border-[#EAE8E1] px-3.5 py-2 text-sm font-semibold text-[#141414] transition hover:border-indigo-300 hover:text-[#141414]"
         >
           Original source
         </a>
@@ -152,7 +171,7 @@ export default function OpportunityCard({
             className={`ml-auto rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-60 ${
               saved
                 ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'bg-[#FAF8F2] text-[#141414] hover:bg-slate-200'
             }`}
           >
             {saveBusy ? 'Saving…' : saved ? 'Saved' : 'Save'}

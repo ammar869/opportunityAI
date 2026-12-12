@@ -55,13 +55,13 @@ export default function SavedPage({
       />
 
       <div className="mb-5 flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">
+        <p className="text-sm font-medium text-[#7A7A7A]">
           {items.length} saved {items.length === 1 ? 'item' : 'items'}
         </p>
         <button
           type="button"
           onClick={() => void onRefresh()}
-          className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700"
+          className="rounded-lg border border-[#EAE8E1] bg-white px-3.5 py-2 text-sm font-semibold text-[#7A7A7A] transition hover:border-indigo-300 hover:text-[#141414]"
         >
           Refresh
         </button>

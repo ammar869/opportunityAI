@@ -104,7 +104,7 @@ export default function Layout({
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10 max-w-[1200px]">
+      <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10">
         {children}
       </main>
     </div>

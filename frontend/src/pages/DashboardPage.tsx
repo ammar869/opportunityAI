@@ -33,12 +33,12 @@ function StatCard({
   detail: string
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+    <div className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-[#7A7A7A]">
         {label}
       </p>
-      <p className="mt-2 text-3xl font-bold tracking-tight text-slate-950">{value}</p>
-      <p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p>
+      <p className="mt-2 text-3xl font-bold tracking-tight text-[#141414]">{value}</p>
+      <p className="mt-1 text-xs leading-5 text-[#7A7A7A]">{detail}</p>
     </div>
   )
 }
@@ -214,18 +214,18 @@ export default function DashboardPage({
       </section>
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-slate-950">Top recommendations</h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <h2 className="text-lg font-bold text-[#141414]">Top recommendations</h2>
+              <p className="mt-1 text-sm text-[#7A7A7A]">
                 Eligible matches ranked by relevance score.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('recommendations')}
-              className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
+              className="rounded-lg bg-[#141414] px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-[#2A2A2A]"
             >
               View recommendations
             </button>
@@ -236,7 +236,7 @@ export default function DashboardPage({
               Load or create your profile to see personalized recommendations.
             </div>
           ) : eligibleMatches.length === 0 ? (
-            <div className="mt-5 rounded-xl bg-slate-50 px-4 py-5 text-sm leading-6 text-slate-600">
+            <div className="mt-5 rounded-xl bg-[#FAF8F2] px-4 py-5 text-sm leading-6 text-[#7A7A7A]">
               No stored eligible matches yet. Open Recommendations and generate
               matches against the currently stored opportunities.
             </div>
@@ -245,13 +245,13 @@ export default function DashboardPage({
               {eligibleMatches.slice(0, 3).map((match) => (
                 <div
                   key={match.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAE8E1] bg-[#FAF8F2]/70 px-4 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900">
+                    <p className="truncate font-semibold text-[#141414]">
                       {match.opportunity?.title ?? 'Opportunity'}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-[#7A7A7A]">
                       {match.opportunity?.organization || 'Organization not stated'} ·{' '}
                       {match.opportunity?.application_deadline
                         ? `${formatDate(match.opportunity.application_deadline)} (${deadlineLabel(match.opportunity.application_deadline)})`
@@ -260,7 +260,7 @@ export default function DashboardPage({
                   </div>
                   <div className="flex items-center gap-2">
                     <EligibilityBadge value={match.eligibility_status} />
-                    <span className="rounded-full bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white">
+                    <span className="rounded-full bg-[#141414] px-2.5 py-1 text-xs font-bold text-white">
                       {match.relevance_score === null
                         ? '—'
                         : Math.round(match.relevance_score)}
@@ -273,7 +273,7 @@ export default function DashboardPage({
 
           {eligibleMatches[0]?.opportunity ? (
             <div className="mt-6">
-              <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-400">
+              <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-[#7A7A7A]">
                 Highest-ranked match
               </h3>
               <OpportunityCard
@@ -288,21 +288,28 @@ export default function DashboardPage({
         </div>
 
         <div className="space-y-6">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-lg font-bold text-slate-950">Quick discovery</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-500">
+          <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 overflow-hidden rounded-xl border border-[#EAE8E1]">
+              <img
+                src="/assets/bg.jpg"
+                alt="Opportunity discovery"
+                className="h-28 w-full object-cover"
+              />
+            </div>
+            <h2 className="text-lg font-bold text-[#141414]">Quick discovery</h2>
+            <p className="mt-1 text-sm leading-6 text-[#7A7A7A]">
               Generate queries from your profile, then run search, scraping,
               extraction, validation, and storage through the backend.
             </p>
             {student ? (
               <>
-                <label className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-500">
+                <label className="mt-4 block text-xs font-bold uppercase tracking-wide text-[#7A7A7A]">
                   Scan depth
                   <select
                     value={scanDepth}
                     disabled={discoveryBusy}
                     onChange={(event) => setScanDepth(event.target.value as ScanDepthKey)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-[#141414] outline-none transition focus:border-[#141414] focus:ring-4 focus:ring-[#141414]/10"
                   >
                     {(Object.keys(SCAN_DEPTHS) as ScanDepthKey[]).map((key) => (
                       <option key={key} value={key}>
@@ -330,40 +337,40 @@ export default function DashboardPage({
               </button>
             )}
             {discoveryMessage ? (
-              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600 ring-1 ring-inset ring-slate-200">
+              <p className="mt-3 rounded-lg bg-[#FAF8F2] px-3 py-2.5 text-xs leading-5 text-[#7A7A7A] ring-1 ring-inset ring-slate-200">
                 {discoveryMessage}
               </p>
             ) : null}
-            <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-slate-500">
-              <span className="rounded-lg bg-slate-50 px-2 py-2">Olostep Search</span>
-              <span className="rounded-lg bg-slate-50 px-2 py-2">Olostep Scrape</span>
-              <span className="rounded-lg bg-slate-50 px-2 py-2">Groq Extract</span>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-[#7A7A7A]">
+              <span className="rounded-lg bg-[#FAF8F2] px-2 py-2">Olostep Search</span>
+              <span className="rounded-lg bg-[#FAF8F2] px-2 py-2">Olostep Scrape</span>
+              <span className="rounded-lg bg-[#FAF8F2] px-2 py-2">Groq Extract</span>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-slate-950">Upcoming deadlines</h2>
+              <h2 className="text-lg font-bold text-[#141414]">Upcoming deadlines</h2>
               <button
                 type="button"
                 onClick={() => onNavigate('explore')}
-                className="text-sm font-semibold text-indigo-700 hover:text-indigo-800"
+                className="text-sm font-semibold text-[#141414] hover:text-indigo-800"
               >
                 Explore all
               </button>
             </div>
             {upcoming.length === 0 ? (
-              <p className="mt-3 text-sm leading-6 text-slate-500">
+              <p className="mt-3 text-sm leading-6 text-[#7A7A7A]">
                 No active future deadlines are currently stored.
               </p>
             ) : (
               <ul className="mt-3 divide-y divide-slate-100">
                 {upcoming.map((item) => (
                   <li key={item.id} className="py-3">
-                    <p className="line-clamp-1 text-sm font-semibold text-slate-900">
+                    <p className="line-clamp-1 text-sm font-semibold text-[#141414]">
                       {item.title}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-[#7A7A7A]">
                       {formatDate(item.application_deadline)} ·{' '}
                       {deadlineLabel(item.application_deadline)}
                     </p>
@@ -373,29 +380,29 @@ export default function DashboardPage({
             )}
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-slate-950">Recent agent activity</h2>
+              <h2 className="text-lg font-bold text-[#141414]">Recent agent activity</h2>
               <button
                 type="button"
                 onClick={() => onNavigate('activity')}
-                className="text-sm font-semibold text-indigo-700 hover:text-indigo-800"
+                className="text-sm font-semibold text-[#141414] hover:text-indigo-800"
               >
                 View all
               </button>
             </div>
             {logs.length === 0 ? (
-              <p className="mt-3 text-sm leading-6 text-slate-500">
+              <p className="mt-3 text-sm leading-6 text-[#7A7A7A]">
                 No agent events have been recorded yet.
               </p>
             ) : (
               <ul className="mt-3 space-y-3">
                 {logs.slice(0, 5).map((log) => (
                   <li key={log.id} className="text-sm">
-                    <p className="font-semibold capitalize text-slate-800">
+                    <p className="font-semibold capitalize text-[#141414]">
                       {log.event_type.replaceAll('_', ' ')}
                     </p>
-                    <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-slate-500">
+                    <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-[#7A7A7A]">
                       {log.message || 'No message recorded.'}
                     </p>
                   </li>
@@ -404,37 +411,37 @@ export default function DashboardPage({
             )}
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-lg font-bold text-slate-950">Backend setup</h2>
+          <section className="rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-lg font-bold text-[#141414]">Backend setup</h2>
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between gap-4">
-                <dt className="text-slate-500">Backend health</dt>
-                <dd className="font-semibold text-slate-800">
+                <dt className="text-[#7A7A7A]">Backend health</dt>
+                <dd className="font-semibold text-[#141414]">
                   {health ? titleCase(health.status) : 'Unavailable'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-slate-500">Olostep configured</dt>
-                <dd className="font-semibold text-slate-800">
+                <dt className="text-[#7A7A7A]">Olostep configured</dt>
+                <dd className="font-semibold text-[#141414]">
                   {health?.olostep_api_key_configured ? 'Yes' : 'No'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-slate-500">Supabase configured</dt>
-                <dd className="font-semibold text-slate-800">
+                <dt className="text-[#7A7A7A]">Supabase configured</dt>
+                <dd className="font-semibold text-[#141414]">
                   {health?.supabase_configured ? 'Yes' : 'No'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-slate-500">Groq configured</dt>
-                <dd className="font-semibold text-slate-800">
+                <dt className="text-[#7A7A7A]">Groq configured</dt>
+                <dd className="font-semibold text-[#141414]">
                   {health?.groq_configured || health?.llm_configured ? 'Yes' : 'No'}
                 </dd>
               </div>
               {health?.llm_model ? (
                 <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Extraction model</dt>
-                  <dd className="font-semibold text-slate-800">{health.llm_model}</dd>
+                  <dt className="text-[#7A7A7A]">Extraction model</dt>
+                  <dd className="font-semibold text-[#141414]">{health.llm_model}</dd>
                 </div>
               ) : null}
             </dl>

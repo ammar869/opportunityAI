@@ -6,7 +6,7 @@ const base =
 
 export function TypeBadge({ value }: { value: string | null }) {
   return (
-    <span className={`${base} bg-slate-100 text-slate-700 ring-slate-200`}>
+    <span className={`${base} bg-[#FAF8F2] text-[#141414] ring-slate-200`}>
       {titleCase(value)}
     </span>
   )

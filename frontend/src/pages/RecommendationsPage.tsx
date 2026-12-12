@@ -174,10 +174,10 @@ export default function RecommendationsPage({
       >
       </PageHeader>
 
-      <section className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+      <section className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#EAE8E1] bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="text-base font-bold text-slate-950">Match against stored opportunities</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
+          <h2 className="text-base font-bold text-[#141414]">Match against stored opportunities</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#7A7A7A]">
             Generate deterministic eligibility and relevance for up to 500
             active stored opportunities, or run a discovery scan at the
             selected depth first and then match automatically.
@@ -193,7 +193,7 @@ export default function RecommendationsPage({
             </p>
           ) : null}
           {lastDiscovery || lastMatching ? (
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-[#7A7A7A]">
               {lastDiscovery
                 ? `Last discovery: ${lastDiscovery.urls_discovered} URLs, ${lastDiscovery.urls_scraped} scraped, ${lastDiscovery.failures} failures. `
                 : ''}
@@ -204,13 +204,13 @@ export default function RecommendationsPage({
           ) : null}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row lg:shrink-0">
-          <label className="text-xs font-bold uppercase tracking-wide text-slate-500">
+          <label className="text-xs font-bold uppercase tracking-wide text-[#7A7A7A]">
             Scan depth
             <select
               value={scanDepth}
               disabled={busyAction !== null}
               onChange={(event) => setScanDepth(event.target.value as ScanDepthKey)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 sm:w-56"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-[#141414] outline-none transition focus:border-[#141414] focus:ring-4 focus:ring-[#141414]/10 sm:w-56"
             >
               {(Object.keys(SCAN_DEPTHS) as ScanDepthKey[]).map((key) => (
                 <option key={key} value={key}>
@@ -223,7 +223,7 @@ export default function RecommendationsPage({
             type="button"
             disabled={busyAction !== null}
             onClick={() => void generateMatches()}
-            className="self-end rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60"
+            className="self-end rounded-lg border border-[#EAE8E1] bg-[#FAF8F2] px-4 py-2.5 text-sm font-semibold text-[#141414] transition hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60"
           >
             {busyAction === 'matching' ? 'Matching…' : 'Generate matches'}
           </button>
@@ -231,7 +231,7 @@ export default function RecommendationsPage({
             type="button"
             disabled={busyAction !== null}
             onClick={() => void runDiscoveryAndMatch()}
-            className="self-end rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+            className="self-end rounded-lg bg-[#141414] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2A2A2A] disabled:cursor-wait disabled:opacity-60"
           >
             {busyAction === 'discovery' ? 'Discovering…' : 'Discover + match'}
           </button>
@@ -239,14 +239,14 @@ export default function RecommendationsPage({
       </section>
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <div className="inline-flex rounded-xl border border-[#EAE8E1] bg-white p-1 shadow-sm">
           <button
             type="button"
             onClick={() => setTab('recommended')}
             className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
               tab === 'recommended'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
+                ? 'bg-[#141414] text-white'
+                : 'text-[#7A7A7A] hover:bg-[#FAF8F2]'
             }`}
           >
             Recommended
@@ -256,8 +256,8 @@ export default function RecommendationsPage({
             onClick={() => setTab('all')}
             className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
               tab === 'all'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
+                ? 'bg-[#141414] text-white'
+                : 'text-[#7A7A7A] hover:bg-[#FAF8F2]'
             }`}
           >
             All matches
@@ -277,7 +277,7 @@ export default function RecommendationsPage({
         <button
           type="button"
           onClick={() => void load()}
-          className="ml-auto rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700"
+          className="ml-auto rounded-lg border border-[#EAE8E1] bg-white px-3.5 py-2 text-sm font-semibold text-[#7A7A7A] transition hover:border-indigo-300 hover:text-[#141414]"
         >
           Refresh
         </button>
